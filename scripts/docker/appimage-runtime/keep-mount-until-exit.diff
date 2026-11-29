@@ -1,0 +1,97 @@
+diff --git a/src/runtime/runtime.c b/src/runtime/runtime.c
+index a073f60..b5ea9a6 100644
+--- a/src/runtime/runtime.c
++++ b/src/runtime/runtime.c
+@@ -588,6 +588,9 @@ extern int fusefs_main(int argc, char* argv[], void (* mounted)(void));
+ 
+ static pid_t fuse_pid;
+ static int keepalive_pipe[2];
++static const char* fuse_mountpoint;
++static struct sigaction fuse_sigterm_action;
++static int detach_pipe[2] = {-1, -1};
+ 
+ static void*
+ write_pipe_thread(void* arg) {
+@@ -599,6 +602,8 @@ write_pipe_thread(void* arg) {
+         /* Write until we block, on broken pipe, exit */
+         res = write(keepalive_pipe[1], c, sizeof(c));
+         if (res == -1) {
++            /* The application is gone, end the FUSE session with libfuse's own handler */
++            sigaction(SIGTERM, &fuse_sigterm_action, NULL);
+             kill(fuse_pid, SIGTERM);
+             break;
+         }
+@@ -606,10 +611,65 @@ write_pipe_thread(void* arg) {
+     return NULL;
+ }
+ 
++static void
++detach_signal_handler(int sig) {
++    const char c = 'x';
++    (void) sig;
++    (void) !write(detach_pipe[1], &c, 1);
++}
++
++/*
++ * Lazily unmounts the image (umount -l): the mount point goes away right now, but the files the
++ * application has open or mapped are still served by this process, and the kernel drops the mount
++ * once the last of them is closed. Nothing is left behind even if this process is killed later.
++ */
++static void*
++detach_thread(void* arg) {
++    char c;
++    (void) arg;
++    while (read(detach_pipe[0], &c, 1) == -1 && errno == EINTR) {
++    }
++
++    const char* prog = getenv("FUSERMOUNT_PROG");
++    pid_t pid = fork();
++    if (pid == 0) {
++        execl(prog != NULL ? prog : "fusermount3", "fusermount", "-u", "-q", "-z", "--",
++              fuse_mountpoint, (char*) NULL);
++        _exit(127);
++    }
++    if (pid > 0) {
++        waitpid(pid, NULL, 0);
++        rmdir(fuse_mountpoint);
++    }
++    return NULL;
++}
++
+ void
+ fuse_mounted(void) {
+     pthread_t thread;
+     fuse_pid = getpid();
++
++    /*
++     * A termination signal must not take the image away from an application that is still running
++     * from it. A launcher that signals all processes of a game at once when the user quits it
++     * (Steam's "Exit game") would otherwise unmount it while the application still shuts down from
++     * it, and every page of its code or data that is not cached yet faults with SIGBUS. On such a
++     * signal the mount is only detached (detach_thread); the session ends once the application has
++     * exited (write_pipe_thread) or its last file reference is gone.
++     */
++    sigaction(SIGTERM, NULL, &fuse_sigterm_action);
++    if (pipe(detach_pipe) == 0) {
++        struct sigaction sa;
++        memset(&sa, 0, sizeof(sa));
++        sa.sa_handler = detach_signal_handler;
++        sa.sa_flags = SA_RESTART;
++        sigemptyset(&sa.sa_mask);
++        sigaction(SIGHUP, &sa, NULL);
++        sigaction(SIGINT, &sa, NULL);
++        sigaction(SIGTERM, &sa, NULL);
++        pthread_create(&thread, NULL, detach_thread, NULL);
++    }
++
+     pthread_create(&thread, NULL, write_pipe_thread, keepalive_pipe);
+ }
+ 
+@@ -1104,6 +1164,7 @@ int fusefs_main(int argc, char* argv[], void (* mounted)(void)) {
+                     if (opts.idle_timeout_secs) {
+                         setup_idle_timeout(ch.session, opts.idle_timeout_secs);
+                     }
++                    fuse_mountpoint = fuse_cmdline_opts.mountpoint;
+                     if (mounted)
+                         mounted();
+                     /* FIXME: multithreading */

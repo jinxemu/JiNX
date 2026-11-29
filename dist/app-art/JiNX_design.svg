@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<!-- JiNX artwork. One page per piece; export each page (File > Export > Page), or see the
+     exported files next to this one in JiNX_art/. Font: Roundex (freeware, fontspace);
+     exports turn the letters into shapes, so the font is never shipped. -->
+<svg
+   width="512"
+   height="512"
+   viewBox="0 0 512 512"
+   version="1.1"
+   id="svg1"
+   sodipodi:docname="JiNX_design.svg"
+   xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"
+   xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <sodipodi:namedview
+     id="base"
+     pagecolor="#3a3a3a"
+     bordercolor="#000000"
+     borderopacity="0.3"
+     inkscape:pageopacity="0"
+     inkscape:pagecheckerboard="0"
+     inkscape:deskcolor="#d1d1d1"
+     inkscape:document-units="px">
+    <inkscape:page id="page1" inkscape:label="app-icon 512" x="0" y="0" width="512" height="512"/>
+    <inkscape:page id="page2" inkscape:label="steam-grid 600x900" x="612" y="0" width="600" height="900"/>
+    <inkscape:page id="page3" inkscape:label="steam-wide 920x430" x="1312" y="0" width="920" height="430"/>
+    <inkscape:page id="page4" inkscape:label="steam-hero 1920x620" x="0" y="1000" width="1920" height="620"/>
+    <inkscape:page id="page5" inkscape:label="steam-logo 1280x480" x="0" y="1720" width="1280" height="480"/>
+    <inkscape:page id="page6" inkscape:label="icon-symbolic 256" x="1380" y="1720" width="256" height="256"/>
+  </sodipodi:namedview>
+  <defs id="defs1">
+    <linearGradient id="greenFade" gradientUnits="objectBoundingBox" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" style="stop-color:#009400"/>
+      <stop offset="0.55" style="stop-color:#008000"/>
+      <stop offset="1" style="stop-color:#006400"/>
+    </linearGradient>
+    <clipPath id="clipGrid"><rect x="612" y="0" width="600" height="900"/></clipPath>
+    <clipPath id="clipWide"><rect x="1312" y="0" width="920" height="430"/></clipPath>
+    <clipPath id="clipHero"><rect x="0" y="1000" width="1920" height="620"/></clipPath>
+  </defs>
+  <g id="app-icon" inkscape:label="app-icon"><rect id="app-icon-tile" x="16" y="16" width="480" height="480" rx="104" style="fill:#008000"/><text id="app-icon-wordmark" xml:space="preserve" x="256.00" y="324.29" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:176.00px;text-anchor:middle;text-align:center"><tspan style="fill:#ffffff">Ji</tspan><tspan style="fill:#1a1a1a">NX</tspan></text></g>
+  <g id="steam-grid" inkscape:label="steam-grid"><rect id="steam-grid-bg" x="612" y="0" width="600" height="900" rx="0" style="fill:url(#greenFade)"/><g clip-path="url(#clipGrid)"><text id="steam-grid-deco" xml:space="preserve" x="942" y="980" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:760px;fill:#1a1a1a;fill-opacity:0.1">X</text></g><text id="steam-grid-wordmark" xml:space="preserve" x="912.00" y="532.26" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:212.00px;text-anchor:middle;text-align:center"><tspan style="fill:#ffffff">Ji</tspan><tspan style="fill:#1a1a1a">NX</tspan></text></g>
+  <g id="steam-wide" inkscape:label="steam-wide"><rect id="steam-wide-bg" x="1312" y="0" width="920" height="430" rx="0" style="fill:url(#greenFade)"/><g clip-path="url(#clipWide)"><text id="steam-wide-deco" xml:space="preserve" x="2032" y="600" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:640px;fill:#1a1a1a;fill-opacity:0.1">X</text></g><text id="steam-wide-wordmark" xml:space="preserve" x="1772.00" y="312.00" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:250.00px;text-anchor:middle;text-align:center"><tspan style="fill:#ffffff">Ji</tspan><tspan style="fill:#1a1a1a">NX</tspan></text></g>
+  <g id="steam-hero" inkscape:label="steam-hero"><rect id="steam-hero-bg" x="0" y="1000" width="1920" height="620" rx="0" style="fill:url(#greenFade)"/><g clip-path="url(#clipHero)"><text id="steam-hero-deco-ji" xml:space="preserve" x="840" y="1690" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:700px;fill:#ffffff;fill-opacity:0.08">Ji</text><text id="steam-hero-deco-x" xml:space="preserve" x="1520" y="1760" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:980px;fill:#1a1a1a;fill-opacity:0.12">X</text></g></g>
+  <g id="steam-logo" inkscape:label="steam-logo"><text id="steam-logo-wordmark" xml:space="preserve" x="640.00" y="2161.76" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:520.00px;text-anchor:middle;text-align:center"><tspan style="fill:#ffffff">Ji</tspan><tspan style="fill:#1a1a1a">NX</tspan></text></g>
+  <g id="icon-symbolic" inkscape:label="icon-symbolic"><text id="icon-symbolic-wordmark" xml:space="preserve" x="1508.00" y="1888.35" style="font-family:Roundex;-inkscape-font-specification:Roundex;font-size:104.00px;text-anchor:middle;text-align:center"><tspan style="fill:#ffffff">Ji</tspan><tspan style="fill:#ffffff">NX</tspan></text></g>
+</svg>
