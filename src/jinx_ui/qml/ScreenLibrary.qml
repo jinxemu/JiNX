@@ -51,6 +51,14 @@ Item {
         }
     }
 
+    // A first start has no folders yet: the folders found on the drives arrive a moment after this
+    // screen opens, and the scan starts then (else "Looking for games..." would stay)
+    onHasFolderChanged: {
+        if (visible && hasFolder) {
+            Library.refreshIfNeeded()
+        }
+    }
+
     onVisibleChanged: {
         if (visible && hasFolder) {
             Library.refreshIfNeeded()
