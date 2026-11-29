@@ -24,6 +24,7 @@ add_executable(tests
     core/internal_network/network.cpp
     core/ldn_lan_direct.cpp
     core/steam_profile.cpp
+    save_sync/save_sync.cpp
     steam_shortcuts/steam_shortcuts.cpp
     steam_shortcuts/steam_shortcuts_art.cpp
     video_core/memory_tracker.cpp
@@ -33,7 +34,7 @@ add_executable(tests
 create_target_directory_groups(tests)
 
 target_link_libraries(tests PRIVATE common core input_common video_core steam_shortcuts
-                      steam_shortcuts_art content_finder)
+                      steam_shortcuts_art content_finder save_sync)
 # The art's tests draw with the font JiNX ships
 target_compile_definitions(tests PRIVATE
     STEAM_SHORTCUTS_ART_FONT="${PROJECT_SOURCE_DIR}/dist/fonts/NotoSansCJKjp-Bold-Subset.otf")

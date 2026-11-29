@@ -179,6 +179,26 @@ TEST_CASE("ContentFinder: game folders at home and on drives", "[content_finder]
     CHECK_FALSE(without.contains((t.sd / "Emulation/roms/switch").generic_string()));
 }
 
+TEST_CASE("ContentFinder: updates and DLC kept apart from the games are found", "[content_finder]") {
+    Tree t{"updates"};
+    Touch(t.sd / "Emulation/roms/switch/game.xci");
+    // The layout on the Retroid Pocket Duo's card: updates and DLC in their own folders
+    Touch(t.sd / "Emulation/storage/switch-content/updates/game-update.nsp");
+    Touch(t.sd / "Emulation/storage/switch-content/dlc/game-dlc.nsp");
+    // Elsewhere, by name: a USB drive with updates/ and DLC/ next to each other
+    Touch(t.usb / "Switch backups/Updates/u.nsp");
+    Touch(t.usb / "Switch backups/DLC/d.nsp");
+    Touch(t.usb / "photos/updates/readme.txt"); // an updates folder without Switch files
+    const auto paths = Paths(FindGameFolders(t.env, t.Drives()));
+    const std::set<std::string> want = {
+        (t.sd / "Emulation/roms/switch").generic_string(),
+        (t.sd / "Emulation/storage/switch-content").generic_string(),
+        (t.usb / "Switch backups/Updates").generic_string(),
+        (t.usb / "Switch backups/DLC").generic_string(),
+    };
+    CHECK(paths == want);
+}
+
 TEST_CASE("ContentFinder: a link to the card is one folder", "[content_finder]") {
     Tree t{"link"};
     Touch(t.sd / "Emulation/roms/switch/game.nsp");

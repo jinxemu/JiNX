@@ -208,14 +208,30 @@ std::vector<std::pair<u64, fs::path>> GameFolders(const Common::UUID& user) {
     return out;
 }
 
-/// Zips the game's current save to the backup folder. Empty error text on success.
-QString BackupGame(u64 program_id, const Common::UUID& user, fs::path& written,
-                   const Progress& progress) {
+/// Zips the game's save in `folder` to the backup folder. Empty error text on success.
+QString BackupGame(const fs::path& folder, u64 program_id, const Common::UUID& user,
+                   fs::path& written, const Progress& progress) {
     std::error_code ec;
     fs::create_directories(BackupDir(), ec);
     written = FreeName(BackupDir(), BackupPrefix(program_id, user) + DateStamp());
-    return Zip::Pack(FromPath(written), {{FromPath(GamePath(program_id, user)), IdText(program_id)}},
-                     progress);
+    return Zip::Pack(FromPath(written), {{FromPath(folder), IdText(program_id)}}, progress);
+}
+
+/// The copy of a game's save in use and the root it is in; else where a new one goes.
+struct Located {
+    fs::path path;
+    Jinx::SaveSync::Root root;
+};
+
+Located Locate(const Place& place, u64 program_id, const Common::UUID& user) {
+    const std::string profile = Service::Account::SaveFolderName(user);
+    // With the data folder: a save the user chose (pinned) stays the one in use
+    if (auto in_use = Jinx::SaveSync::CopyInUse(
+            program_id, profile, place.target, place.roots,
+            Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir))) {
+        return {in_use->path, in_use->root};
+    }
+    return {Jinx::SaveSync::EffectivePath(place.target.nand, profile, program_id), place.target};
 }
 
 /// The swap: `fresh` takes the place of `dest`, the old folder is kept until the new one is in.
@@ -280,6 +296,246 @@ fs::path GamePath(u64 program_id, const Common::UUID& user) {
         return future;
     }
     return ClassicPath(program_id, user);
+}
+
+Place NandPlace() {
+    Place place;
+    place.target = {Common::FS::GetEdenPath(Common::FS::EdenPath::SaveDir), "internal storage", "JiNX"};
+    return place;
+}
+
+Place PlaceForGame(const QString& game_file) {
+    if (game_file.isEmpty()) {
+        return NandPlace();
+    }
+    namespace CF = Jinx::ContentFinder;
+    const fs::path own = Common::FS::GetEdenPath(Common::FS::EdenPath::SaveDir);
+    const auto env = CF::ProcessEnv();
+    return Jinx::SaveSync::UsablePlace(
+        Jinx::SaveSync::FindPlace(ToPath(game_file), own, env, CF::FindDrives(env)), own, false);
+}
+
+fs::path GamePath(const Place& place, u64 program_id, const Common::UUID& user) {
+    return Locate(place, program_id, user).path;
+}
+
+QString WhereText(const Place& place, u64 program_id, const Common::UUID& user) {
+    return QString::fromStdString(Locate(place, program_id, user).root.label);
+}
+
+bool HasSave(const Place& place, u64 program_id, const Common::UUID& user) {
+    return program_id != 0 && HasFiles(GamePath(place, program_id, user));
+}
+
+bool HasOlderSave(const Place& place, u64 program_id, const Common::UUID& user) {
+    // The classic folder hidden by the newer one, in the root of the copy in use
+    const Located found = Locate(place, program_id, user);
+    const fs::path classic = Jinx::SaveSync::ClassicPath(
+        found.root.nand, Service::Account::SaveFolderName(user), program_id);
+    return program_id != 0 && found.path != classic && HasFiles(classic);
+}
+
+QStringList OtherCopies(const Place& place, u64 program_id, const Common::UUID& user) {
+    const std::string profile = Service::Account::SaveFolderName(user);
+    const fs::path in_use = GamePath(place, program_id, user);
+    QStringList out;
+    std::vector<Jinx::SaveSync::Root> roots{place.target};
+    roots.insert(roots.end(), place.roots.begin(), place.roots.end());
+    std::vector<fs::path> seen{in_use};
+    for (const auto& root : roots) {
+        const fs::path path = Jinx::SaveSync::EffectivePath(root.nand, profile, program_id);
+        std::error_code ec;
+        if (std::any_of(seen.begin(), seen.end(),
+                        [&](const fs::path& p) { return p == path || fs::equivalent(p, path, ec); }) ||
+            !HasFiles(path)) {
+            continue;
+        }
+        seen.push_back(path);
+        out.push_back(QString::fromStdString(root.label));
+    }
+    out.removeDuplicates();
+    return out;
+}
+
+std::vector<SaveChoice> ListChoices(const Place& place, u64 program_id, const Common::UUID& user) {
+    std::vector<SaveChoice> out;
+    const auto copies = Jinx::SaveSync::ListCopies(
+        program_id, Service::Account::SaveFolderName(user), place,
+        Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir));
+    for (const auto& copy : copies) {
+        SaveChoice choice{copy, QDateTime::fromSecsSinceEpoch(copy.newest_unix), copy.bytes,
+                          static_cast<int>(copy.files)};
+        if (copy.kind == Jinx::SaveSync::Candidate::Kind::BackupZip) {
+            // The game's folder in the ZIP: its files, size and last save
+            QList<Zip::Entry> entries;
+            if (!Zip::List(FromPath(copy.path), entries).isEmpty()) {
+                continue;
+            }
+            const QString folder = FolderInZip(entries, program_id);
+            if (folder.isEmpty()) {
+                continue;
+            }
+            choice.bytes = 0;
+            choice.files = 0;
+            choice.newest = {};
+            for (const Zip::Entry& entry : entries) {
+                if (entry.symlink || entry.name.endsWith(QLatin1Char('/')) ||
+                    !entry.name.startsWith(folder + QLatin1Char('/'))) {
+                    continue;
+                }
+                ++choice.files;
+                choice.bytes += entry.size;
+                if (!choice.newest.isValid() || entry.modified > choice.newest) {
+                    choice.newest = entry.modified;
+                }
+            }
+            if (choice.files == 0) {
+                continue;
+            }
+        }
+        out.push_back(std::move(choice));
+    }
+    return out;
+}
+
+QString DestinationText(const QString& game_file) {
+    if (game_file.isEmpty()) {
+        return QStringLiteral("internal storage");
+    }
+    namespace CF = Jinx::ContentFinder;
+    const auto env = CF::ProcessEnv();
+    const auto place = Jinx::SaveSync::FindPlace(
+        ToPath(game_file), Common::FS::GetEdenPath(Common::FS::EdenPath::SaveDir), env,
+        CF::FindDrives(env));
+    return QString::fromStdString(place.target.label);
+}
+
+Outcome UseChoice(const QString& game_file, u64 program_id, const Common::UUID& user,
+                  const SaveChoice& choice, const Progress& progress) {
+    namespace SS = Jinx::SaveSync;
+    namespace CF = Jinx::ContentFinder;
+    const QString title = Tr("Save not changed");
+    const fs::path data = Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir);
+    const fs::path own = Common::FS::GetEdenPath(Common::FS::EdenPath::SaveDir);
+    // Where the game's saves go, made on its drive when needed (as the game's start does)
+    Place place = NandPlace();
+    if (!game_file.isEmpty()) {
+        const auto env = CF::ProcessEnv();
+        place = SS::UsablePlace(SS::FindPlace(ToPath(game_file), own, env, CF::FindDrives(env)), own, true);
+    }
+
+    fs::path source = choice.copy.path;
+    fs::path temp;
+    std::error_code ec;
+    if (choice.copy.kind == SS::Candidate::Kind::BackupZip) {
+        QList<Zip::Entry> entries;
+        if (QString error = Zip::List(FromPath(source), entries); !error.isEmpty()) {
+            return Fail(title, error);
+        }
+        const QString folder = FolderInZip(entries, program_id);
+        if (folder.isEmpty()) {
+            return Fail(title, Tr("The backup ZIP holds no save of this game."));
+        }
+        // A new folder of JiNX's own for the unpacked copy
+        const QString base = QStringLiteral(".JiNX-choose-") +
+                             DateStamp().replace(QLatin1Char(' '), QLatin1Char('_'));
+        temp = data / ToPath(base);
+        for (int n = 2; fs::exists(temp, ec); ++n) {
+            temp = data / ToPath(base + QStringLiteral("-%1").arg(n));
+        }
+        if (QString error = Zip::Unpack(FromPath(source), FromPath(temp), folder + QLatin1Char('/'), progress);
+            !error.isEmpty()) {
+            fs::remove_all(temp, ec);
+            return FailOrStop(title, error + QLatin1Char('\n') + Tr("Your save was not changed."));
+        }
+        source = temp / ToPath(folder);
+    }
+    const auto result = SS::ApplyChosen(program_id, Service::Account::SaveFolderName(user),
+                                        place.target, source, data);
+    if (!temp.empty()) {
+        fs::remove_all(temp, ec); // only the unpacked copy; the ZIP stays
+    }
+    if (!result.ok) {
+        return Fail(title, QString::fromStdString(result.error) + QLatin1Char('\n') +
+                               Tr("Nothing was lost."));
+    }
+    Outcome out;
+    out.ok = true;
+    out.title = Tr("Save in use");
+    out.backup = FromPath(result.backup);
+    out.message = Tr("The chosen save is in use now, on %1. It stays in use, even when other copies "
+                     "are newer, until the game saves.")
+                      .arg(QString::fromStdString(place.target.label));
+    if (!result.backup.empty()) {
+        out.message += QLatin1Char('\n') + Tr("The save that was there is backed up in %1.").arg(out.backup);
+    }
+    return out;
+}
+
+Outcome DeleteChosen(const Place& place, u64 program_id, const Common::UUID& user,
+                     const std::vector<std::pair<SaveChoice, QString>>& checked,
+                     const Progress& progress) {
+    namespace SS = Jinx::SaveSync;
+    std::vector<fs::path> paths;
+    for (const auto& [choice, label] : checked) {
+        paths.push_back(choice.copy.path);
+    }
+    // The delete backup rule: "<program id> <first 8 digits of the copy's profile> <date>.zip"
+    const SS::BackupCopy backup = [&](const SS::Candidate& copy, fs::path& written) -> std::string {
+        std::error_code ec;
+        fs::create_directories(BackupDir(), ec);
+        const QString tag = QString::fromStdString(copy.profile).left(8).toUpper();
+        written = FreeName(BackupDir(), IdText(program_id) + QLatin1Char(' ') + tag +
+                                            QLatin1Char(' ') + DateStamp());
+        return Zip::Pack(FromPath(written), {{FromPath(copy.path), IdText(program_id)}}, progress)
+            .toStdString();
+    };
+    const auto result = SS::DeleteCopies(program_id, Service::Account::SaveFolderName(user), place,
+                                         Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir),
+                                         paths, backup);
+    const auto label_of = [&checked](const fs::path& path) {
+        for (const auto& [choice, label] : checked) {
+            if (choice.copy.path == path) {
+                return label.section(QLatin1Char('\n'), 0, 0);
+            }
+        }
+        return FromPath(path);
+    };
+    QStringList removed;
+    QStringList failed;
+    for (const auto& item : result.items) {
+        if (item.ok) {
+            removed.push_back(QStringLiteral("• ") + label_of(item.path));
+        } else {
+            failed.push_back(QStringLiteral("• ") + label_of(item.path) + QStringLiteral(": ") +
+                             QString::fromStdString(item.error));
+        }
+    }
+    Outcome out;
+    out.ok = failed.isEmpty();
+    out.title = out.ok ? Tr("Saves deleted") : Tr("Some copies were not deleted");
+    out.backup = FromPath(BackupDir());
+    QStringList parts;
+    if (!removed.isEmpty()) {
+        parts.push_back(Tr("Deleted:") + QLatin1Char('\n') + removed.join(QLatin1Char('\n')));
+    }
+    if (!failed.isEmpty()) {
+        parts.push_back(Tr("Not deleted (left as they are):") + QLatin1Char('\n') +
+                        failed.join(QLatin1Char('\n')));
+    }
+    if (std::any_of(result.items.begin(), result.items.end(), [](const SS::DeletedItem& i) {
+            return i.ok && !i.backup.empty();
+        })) {
+        parts.push_back(Tr("The deleted saves are backed up in %1.").arg(FromPath(BackupDir())));
+    }
+    if (result.in_use_deleted) {
+        parts.push_back(result.next_in_use
+                            ? Tr("The game's next start uses the newest copy left: %1.")
+                                  .arg(QString::fromStdString(result.next_in_use->root.label))
+                            : Tr("No copy is left: the game starts without a save."));
+    }
+    out.message = parts.join(QStringLiteral("\n\n"));
+    return out;
 }
 
 u64 DirSize(const fs::path& dir) {
@@ -380,11 +636,16 @@ QString Inspect(const QString& zip_path, QStringList& program_ids, u64& bytes) {
 
 Outcome ExportGame(u64 program_id, const Common::UUID& user, const QString& zip_path,
                    const Progress& progress) {
+    return ExportGame(NandPlace(), program_id, user, zip_path, progress);
+}
+
+Outcome ExportGame(const Place& place, u64 program_id, const Common::UUID& user,
+                   const QString& zip_path, const Progress& progress) {
     const QString title = Tr("Cannot export the save");
-    if (!HasSave(program_id, user)) {
+    if (!HasSave(place, program_id, user)) {
         return Fail(title, Tr("This profile has no save data for this game."));
     }
-    if (QString error = Zip::Pack(zip_path, {{FromPath(GamePath(program_id, user)), IdText(program_id)}},
+    if (QString error = Zip::Pack(zip_path, {{FromPath(GamePath(place, program_id, user)), IdText(program_id)}},
                                   progress);
         !error.isEmpty()) {
         return FailOrStop(title, error);
@@ -420,6 +681,11 @@ Outcome ExportUser(const Common::UUID& user, const QString& zip_path, const Prog
 
 Outcome ImportGame(u64 program_id, const Common::UUID& user, const QString& zip_path,
                    const Progress& progress) {
+    return ImportGame(NandPlace(), program_id, user, zip_path, progress);
+}
+
+Outcome ImportGame(const Place& place, u64 program_id, const Common::UUID& user,
+                   const QString& zip_path, const Progress& progress) {
     const QString title = Tr("Save not imported");
     QList<Zip::Entry> entries;
     if (QString error = Zip::List(zip_path, entries); !error.isEmpty()) {
@@ -438,7 +704,9 @@ Outcome ImportGame(u64 program_id, const Common::UUID& user, const QString& zip_
                                      .arg(ids.join(QStringLiteral(", ")), IdText(program_id)));
     }
 
-    const fs::path dest = GamePath(program_id, user);
+    // The game's own root, never a copy elsewhere (that one stays as it is)
+    const fs::path dest = Jinx::SaveSync::EffectivePath(
+        place.target.nand, Service::Account::SaveFolderName(user), program_id);
     const fs::path parent = dest.parent_path();
     Recover(parent, IdText(program_id), UserTag(user), BackupDir());
     std::error_code ec;
@@ -461,9 +729,9 @@ Outcome ImportGame(u64 program_id, const Common::UUID& user, const QString& zip_
 
     // 2. Back up the current save
     Outcome out;
-    if (HasSave(program_id, user)) {
+    if (HasFiles(dest)) {
         fs::path backup;
-        if (QString error = BackupGame(program_id, user, backup, {}); !error.isEmpty()) {
+        if (QString error = BackupGame(dest, program_id, user, backup, {}); !error.isEmpty()) {
             fs::remove_all(temp, ec);
             return Fail(title, Tr("The current save could not be backed up, so it was left as "
                                   "it is.\n%1").arg(error));
@@ -480,6 +748,8 @@ Outcome ImportGame(u64 program_id, const Common::UUID& user, const QString& zip_
     }
     fs::remove_all(temp, ec);
     Prune(BackupDir(), BackupPrefix(program_id, user));
+    // A ZIP keeps old file times: the next start must not take an older copy elsewhere for newer
+    Jinx::SaveSync::MarkNewest(dest);
 
     out.ok = true;
     out.title = Tr("Save imported");
@@ -534,14 +804,20 @@ Outcome ImportUser(const Common::UUID& user, const QString& zip_path, const Prog
 }
 
 Outcome DeleteGame(u64 program_id, const Common::UUID& user, const Progress& progress) {
+    return DeleteGame(NandPlace(), program_id, user, progress);
+}
+
+Outcome DeleteGame(const Place& place, u64 program_id, const Common::UUID& user,
+                   const Progress& progress) {
     const QString title = Tr("Save not deleted");
-    if (!HasSave(program_id, user)) {
+    if (!HasSave(place, program_id, user)) {
         return Fail(title, Tr("This profile has no save data for this game."));
     }
-    const fs::path dest = GamePath(program_id, user);
+    // Only this one copy: the one the game uses
+    const fs::path dest = GamePath(place, program_id, user);
     Recover(dest.parent_path(), IdText(program_id), UserTag(user), BackupDir());
     fs::path backup;
-    if (QString error = BackupGame(program_id, user, backup, progress); !error.isEmpty()) {
+    if (QString error = BackupGame(dest, program_id, user, backup, progress); !error.isEmpty()) {
         return FailOrStop(title, Tr("The backup failed, so nothing was deleted.\n%1").arg(error));
     }
     std::error_code ec;
@@ -557,12 +833,14 @@ Outcome DeleteGame(u64 program_id, const Common::UUID& user, const Progress& pro
     out.ok = true;
     out.title = Tr("Save deleted");
     out.message = Tr("A backup is in %1").arg(out.backup);
-    if (HasSave(program_id, user)) {
-        // The newer account folder was deleted; the game now finds the older classic one
+    if (HasSave(place, program_id, user)) {
+        // The newer account folder was deleted (the older classic one is found now), or another
+        // place holds a copy, which the next start takes
         out.message += QLatin1Char('\n') +
-                       Tr("An older save of this game is still in %1. The game uses that one now; "
-                          "delete again to remove it too.")
-                           .arg(FromPath(GamePath(program_id, user)));
+                       Tr("Another save of this game is still in %1 (%2). The game uses that one "
+                          "now; delete again to remove it too.")
+                           .arg(FromPath(GamePath(place, program_id, user)),
+                                WhereText(place, program_id, user));
     }
     return out;
 }

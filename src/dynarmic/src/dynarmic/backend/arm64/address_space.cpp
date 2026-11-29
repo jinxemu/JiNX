@@ -7,8 +7,17 @@
  */
 
 #include <cstdio>
+#include <cstdlib>
+#include <mutex>
+#include <set>
+#include <string>
 
 #include <bit>
+#include <fmt/format.h>
+#if defined(__linux__)
+#    include <sys/stat.h>
+#    include <unistd.h>
+#endif
 
 #include "dynarmic/backend/arm64/a64_address_space.h"
 #include "dynarmic/backend/arm64/a64_jitstate.h"
@@ -20,9 +29,87 @@
 #include "dynarmic/common/fp/fpcr.h"
 #include "dynarmic/common/llvm_disassemble.h"
 #include "dynarmic/interface/exclusive_monitor.h"
+#include "dynarmic/ir/basic_block.h"
 #include "dynarmic/ir/location_descriptor.h"
 
 namespace Dynarmic::Backend::Arm64 {
+
+namespace {
+
+// Debug output for profiling the JIT, both off unless asked for in the environment:
+// PERF_BUILDID_DIR=<dir>: <dir>/perf-<pid>.map, one line per emitted block named after its
+//   location, which perf uses for the anonymous code mapping (as the x64 backend does).
+// DYNARMIC_DUMP_PCS=<hex>,<hex>,...: for blocks whose guest PC (the descriptor's low 32 bits)
+//   is listed, <DYNARMIC_DUMP_DIR or /tmp/dyn-dump>/<pc>-<n>.ir (the IR) and .bin (host code).
+class JitDebugOutput {
+public:
+    static JitDebugOutput& Get() {
+        static JitDebugOutput instance;
+        return instance;
+    }
+
+    bool Active() const {
+        return perf_map != nullptr || !dump_pcs.empty();
+    }
+
+    bool WantsDump(IR::LocationDescriptor location) const {
+        return !dump_pcs.empty() && dump_pcs.contains(location.Value() & 0xFFFF'FFFFull);
+    }
+
+    void Register(IR::LocationDescriptor location, CodePtr start, std::size_t size, const std::string* ir) {
+        std::lock_guard guard{mutex};
+        if (perf_map) {
+            const std::string line = fmt::format("{:016x} {:x} jit_{:x}\n", reinterpret_cast<u64>(start), size, location.Value());
+            std::fwrite(line.data(), 1, line.size(), perf_map);
+        }
+        if (ir) {
+            const std::string base = fmt::format("{}/{:08x}-{}", dump_dir, location.Value() & 0xFFFF'FFFFull, dump_count++);
+            if (std::FILE* f = std::fopen((base + ".ir").c_str(), "w")) {
+                std::fwrite(ir->data(), 1, ir->size(), f);
+                std::fclose(f);
+            }
+            if (std::FILE* f = std::fopen((base + ".bin").c_str(), "wb")) {
+                std::fwrite(reinterpret_cast<const void*>(start), 1, size, f);
+                std::fclose(f);
+            }
+        }
+    }
+
+private:
+    JitDebugOutput() {
+#if defined(__linux__)
+        if (const char* dir = std::getenv("PERF_BUILDID_DIR"); dir && *dir) {
+            perf_map = std::fopen(fmt::format("{}/perf-{}.map", dir, getpid()).c_str(), "w");
+            if (perf_map) {
+                std::setvbuf(perf_map, nullptr, _IONBF, 0);
+            }
+        }
+        if (const char* pcs = std::getenv("DYNARMIC_DUMP_PCS"); pcs && *pcs) {
+            std::string list{pcs};
+            std::size_t at = 0;
+            while (at < list.size()) {
+                const std::size_t comma = std::min(list.find(',', at), list.size());
+                const std::string item = list.substr(at, comma - at);
+                if (!item.empty()) {
+                    dump_pcs.insert(std::strtoull(item.c_str(), nullptr, 16));
+                }
+                at = comma + 1;
+            }
+            const char* dir = std::getenv("DYNARMIC_DUMP_DIR");
+            dump_dir = (dir && *dir) ? dir : "/tmp/dyn-dump";
+            mkdir(dump_dir.c_str(), 0755);
+        }
+#endif
+    }
+
+    std::mutex mutex;
+    std::FILE* perf_map = nullptr;
+    std::set<u64> dump_pcs;
+    std::string dump_dir;
+    u64 dump_count = 0;
+};
+
+}  // namespace
 
 AddressSpace::AddressSpace(std::size_t code_cache_size)
     : ir_block{IR::LocationDescriptor{0}}
@@ -87,6 +174,7 @@ void AddressSpace::InvalidateBasicBlocks(const ::Common::unordered_set<IR::Locat
         // Unlink before removal because InvalidateBasicBlocks can be called within a fastmem callback,
         // and the currently executing block may have references to itself which need to be unlinked.
         RelinkForDescriptor(descriptor, nullptr);
+        FastDispatchForget(descriptor);
 
         block_entries.erase(iter);
     }
@@ -95,6 +183,7 @@ void AddressSpace::InvalidateBasicBlocks(const ::Common::unordered_set<IR::Locat
 }
 
 void AddressSpace::ClearCache() {
+    FastDispatchClear();
     block_entries.clear();
     reverse_block_entries.clear();
     block_infos.clear();
@@ -113,7 +202,19 @@ EmittedBlockInfo AddressSpace::Emit(IR::Block block) {
 
     UnprotectCodeMemory();
 
+    auto& debug_output = JitDebugOutput::Get();
+    const IR::LocationDescriptor location = block.Location();
+    std::string ir_text;
+    const bool dump = debug_output.WantsDump(location);
+    if (dump) {
+        ir_text = IR::DumpBlock(block);
+    }
+
     EmittedBlockInfo block_info = EmitArm64(code, std::move(block), GetEmitConfig(), fastmem_manager);
+
+    if (debug_output.Active()) {
+        debug_output.Register(location, block_info.entry_point, block_info.size, dump ? &ir_text : nullptr);
+    }
 
     ASSERT(block_entries.insert({block.Location(), block_info.entry_point}).second);
     ASSERT(reverse_block_entries.insert({block_info.entry_point, block.Location()}).second);

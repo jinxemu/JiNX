@@ -212,7 +212,7 @@ QString List(const QString& zip_path, QList<Entry>& entries) {
             return Tr("%1 is damaged.").arg(zip_path);
         }
         entries.push_back({info.name, static_cast<u64>(info.uncompressedSize),
-                           info.isSymbolicLink()});
+                           info.isSymbolicLink(), info.dateTime});
     }
     if (zip.getZipError() != UNZ_OK) {
         return Tr("%1 is damaged.").arg(zip_path);

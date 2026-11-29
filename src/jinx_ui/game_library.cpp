@@ -26,6 +26,8 @@
 #include "game_library.h"
 #include "common/fs/path_util.h"
 #include "content_finder/content_finder.h"
+#include "dialogs.h"
+#include "save_sync/save_sync.h"
 #include "qt_common/library_sources.h"
 
 namespace JinxUi {
@@ -223,6 +225,7 @@ GameLibrary::GameLibrary(QObject* parent) : QAbstractListModel(parent) {
     connect(&watcher, &QFutureWatcher<LibraryScan>::finished, this, &GameLibrary::OnScanDone);
     connect(GameLauncher::instance(), &GameLauncher::finished, this, [this] {
         ReloadPlayTimes(false);
+        ShowSaveNotes();
         if (refresh_after_game) {
             refresh();
         }
@@ -400,6 +403,7 @@ void GameLibrary::OnScanDone() {
     emit scanningChanged();
     emit scanFinished();
     GameFolders::instance()->NotifyHiddenGames();
+    ShowSaveNotes();
     if (rescan_pending) {
         rescan_pending = false;
         refresh();
@@ -460,6 +464,59 @@ void GameLibrary::Rebuild() {
     });
     endResetModel();
     emit countChanged();
+}
+
+void GameLibrary::ShowSaveNotes() {
+    if (GameLauncher::instance()->running()) {
+        return; // the runner may be writing a note right now; the game ending shows it
+    }
+    constexpr auto kSeen = "library/saveNotesSeen";
+    const std::filesystem::path file =
+        Common::FS::GetEdenPath(Common::FS::EdenPath::EdenDir) / "save-notes.json";
+    const qulonglong seen = Prefs().value(QLatin1String(kSeen), 0).toULongLong();
+    const auto read = Jinx::SaveSync::ReadNotes(file, seen);
+    if (read.end != seen) {
+        // Seen once it is shown: a note never comes back
+        Prefs().setValue(QLatin1String(kSeen), static_cast<qulonglong>(read.end));
+        Prefs().sync();
+    }
+    if (read.notes.empty()) {
+        return;
+    }
+    const auto q = [](const std::string& text) { return QString::fromStdString(text); };
+    QStringList lines;
+    for (const auto& n : read.notes) {
+        const QString id = q(n.title);
+        QString name = id;
+        for (const LibraryEntry& e : entries) {
+            if (e.game.title_id.compare(id, Qt::CaseInsensitive) == 0) {
+                name = e.display_title;
+                break;
+            }
+        }
+        const QString kept = q(n.backup.empty() ? n.replaced : n.backup);
+        if (n.result == "copied") {
+            lines << (kept.isEmpty()
+                          ? tr("%1: the save from %2 is now on %3.").arg(name, q(n.from_where), q(n.to_where))
+                          : tr("%1: a newer save from %2 replaced the one on %3. The old one is kept "
+                               "in %4.")
+                                .arg(name, q(n.from_where), q(n.to_where), kept));
+        } else if (n.from_where.empty()) {
+            lines << tr("%1: the save on %2 could not be read (%3). It was left as it is.")
+                         .arg(name, q(n.to_where), q(n.error));
+        } else {
+            lines << tr("%1: a newer save on %2 could not be brought to %3 (%4). Nothing was "
+                        "lost; the game used the save on %3.")
+                         .arg(name, q(n.from_where), q(n.to_where), q(n.error));
+        }
+    }
+    constexpr int kShown = 5;
+    if (lines.size() > kShown) {
+        const int more = static_cast<int>(lines.size()) - kShown;
+        lines = lines.mid(0, kShown);
+        lines << tr("and %n more", "", more);
+    }
+    Dialogs::instance()->showMessage(tr("Saves brought up to date"), lines.join(QStringLiteral("\n\n")));
 }
 
 const LibraryEntry* GameLibrary::Find(const QString& title_id) const {

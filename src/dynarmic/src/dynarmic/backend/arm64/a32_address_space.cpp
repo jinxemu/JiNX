@@ -196,6 +196,9 @@ static void* EmitExclusiveWriteCallTrampoline(oaknut::CodeGenerator& code, const
 A32AddressSpace::A32AddressSpace(const A32::UserConfig& conf)
         : AddressSpace(conf.code_cache_size)
         , conf(conf) {
+    if (conf.HasOptimization(OptimizationFlag::FastDispatch)) {
+        fast_dispatch_table = std::make_unique<FastDispatchEntry[]>(fast_dispatch_table_size);
+    }
     EmitPrelude();
 }
 
@@ -341,14 +344,38 @@ void A32AddressSpace::EmitPrelude() {
             code.B(LE, return_from_run_code);
         }
 
+        oaknut::Label l_table;
+        if (fast_dispatch_table) {
+            // The location descriptor (regs[15] | upper << 32) and its table entry; on a hit,
+            // straight into the block. Must match FastDispatchIndex.
+            static_assert(offsetof(A32JitState, regs) + 16 * sizeof(u32) == offsetof(A32JitState, upper_location_descriptor));
+            static_assert(fast_dispatch_table_bits == 16 && sizeof(FastDispatchEntry) == 16);
+            oaknut::Label miss;
+            code.LDUR(X0, Xstate, offsetof(A32JitState, regs) + 15 * sizeof(u32));
+            code.EOR(X2, X0, X0, LSR, 32);
+            code.EOR(X2, X2, X2, LSR, 16);
+            code.UBFIZ(X2, X2, 4, 16);
+            code.LDR(X1, l_table);
+            code.ADD(X1, X1, X2);
+            code.LDP(X2, X3, X1, 0);
+            code.CMP(X2, X0);
+            code.B(NE, miss);
+            code.BR(X3);
+            code.l(miss);
+        }
+
         code.LDR(X0, l_this);
         code.MOV(X1, Xstate);
         code.LDR(Xscratch0, l_addr);
         code.BLR(Xscratch0);
         code.BR(X0);
 
+        // The slow path also fills the table, so the next jump here is a hit
         const auto fn = [](A32AddressSpace& self, A32JitState& context) -> CodePtr {
-            return self.GetOrEmit(context.GetLocationDescriptor());
+            const IR::LocationDescriptor descriptor = context.GetLocationDescriptor();
+            const CodePtr entry = self.GetOrEmit(descriptor);
+            self.FastDispatchStore(descriptor, entry);
+            return entry;
         };
 
         code.align(8);
@@ -356,6 +383,10 @@ void A32AddressSpace::EmitPrelude() {
         code.dx(std::bit_cast<u64>(this));
         code.l(l_addr);
         code.dx(std::bit_cast<u64>(Common::FptrCast(fn)));
+        if (fast_dispatch_table) {
+            code.l(l_table);
+            code.dx(std::bit_cast<u64>(fast_dispatch_table.get()));
+        }
     }
 
     prelude_info.return_from_run_code = code.xptr<void*>();

@@ -268,6 +268,7 @@ endif()
 
 add_subdirectory(companion_assets)
 add_subdirectory(content_finder)
+add_subdirectory(save_sync)
 # POSIX file calls; the touch front end that uses it is Linux only
 if (NOT WIN32)
     add_subdirectory(game_move)

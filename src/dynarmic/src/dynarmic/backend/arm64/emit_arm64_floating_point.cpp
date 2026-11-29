@@ -168,7 +168,8 @@ static void EmitFromFixed(oaknut::CodeGenerator& code, EmitContext& ctx, IR::Ins
     RegAlloc::Realize(Vto, Rfrom);
     ctx.fpsr.Load();
 
-    if (rounding_mode == ctx.FPCR().RMode()) {
+    // As the x64 backend: with Unsafe_IgnoreStandardFPCRValue, no FPCR switch for the rounding mode
+    if (rounding_mode == ctx.FPCR().RMode() || ctx.conf.HasOptimization(OptimizationFlag::Unsafe_IgnoreStandardFPCRValue)) {
         emit(Vto, Rfrom, fbits);
     } else {
         FP::FPCR new_fpcr = ctx.FPCR();

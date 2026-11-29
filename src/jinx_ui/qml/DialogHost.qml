@@ -341,96 +341,138 @@ Item {
 
                     // One of a few options (radio buttons): a tap or A selects, OK answers. The
                     // dialog starts on OK, so A right away takes the option already selected.
-                    Column {
+                    // Kind 5 is the same list with check boxes: a tap or A checks or unchecks, the
+                    // accept button works once one is checked, and the dialog starts on the first
+                    // option (nothing is checked yet). A long list scrolls and follows the focus.
+                    Flickable {
+                        id: optionsView
                         width: parent.width
-                        spacing: Theme.spacing / 2
-                        visible: Dialogs.editor === 4
+                        height: Math.min(contentHeight, host.height * 0.5)
+                        visible: Dialogs.editor === 4 || Dialogs.editor === 5
+                        contentWidth: width
+                        contentHeight: optionsColumn.implicitHeight
+                        clip: true
+                        interactive: contentHeight > height + 1
+                        boundsBehavior: Flickable.StopAtBounds
 
-                        Timer {
-                            id: focusAccept
-                            // After Shell has placed the focus for the new dialog
-                            interval: 30
-                            onTriggered: if (Dialogs.editor === 4) {
-                                acceptButton.forceActiveFocus(Qt.TabFocusReason)
-                            }
-                        }
-                        Connections {
-                            target: Dialogs
-                            function onOptionsChanged() {
-                                if (Dialogs.editor === 4) {
-                                    focusAccept.restart()
-                                }
+                        function reveal(item) {
+                            const p = item.mapToItem(optionsColumn, 0, 0)
+                            if (p.y < contentY) {
+                                contentY = p.y
+                            } else if (p.y + item.height > contentY + height) {
+                                contentY = p.y + item.height - height
                             }
                         }
 
-                        Repeater {
-                            model: Dialogs.editor === 4 ? Dialogs.editOptions : []
+                        Column {
+                            id: optionsColumn
+                            width: parent.width
+                            spacing: Theme.spacing / 2
 
-                            delegate: FocusScope {
-                                id: option
-                                required property int index
-                                required property string modelData
-                                readonly property bool selected: index === Dialogs.editChoice
-
-                                width: parent.width
-                                height: Math.max(Theme.targetSize, optionText.implicitHeight + Theme.spacing)
-                                activeFocusOnTab: true
-
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: Theme.radius
-                                    color: optionTap.pressed ? Theme.surfacePressed : Theme.surfaceRaised
+                            Timer {
+                                id: focusAccept
+                                // After Shell has placed the focus for the new dialog
+                                interval: 30
+                                onTriggered: if (Dialogs.editor === 4) {
+                                    acceptButton.forceActiveFocus(Qt.TabFocusReason)
+                                } else if (Dialogs.editor === 5 && optionRepeater.count > 0) {
+                                    optionRepeater.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
                                 }
-                                Rectangle {
-                                    id: dot
-                                    anchors.left: parent.left
-                                    anchors.leftMargin: Theme.padding
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    width: Math.round(26 * Theme.scale)
-                                    height: width
-                                    radius: width / 2
-                                    color: "transparent"
-                                    border.width: Math.max(2, Math.round(3 * Theme.scale))
-                                    border.color: option.selected ? Theme.accent : Theme.textSecondary
+                            }
+                            Connections {
+                                target: Dialogs
+                                function onOptionsChanged() {
+                                    if (Dialogs.editor === 4 || Dialogs.editor === 5) {
+                                        optionsView.contentY = 0
+                                        focusAccept.restart()
+                                    }
+                                }
+                            }
+
+                            Repeater {
+                                id: optionRepeater
+                                model: Dialogs.editor === 4 || Dialogs.editor === 5 ? Dialogs.editOptions : []
+
+                                delegate: FocusScope {
+                                    id: option
+                                    required property int index
+                                    required property string modelData
+                                    readonly property bool checks: Dialogs.editor === 5
+                                    readonly property bool selected: checks ? Dialogs.editChecked.indexOf(index) >= 0
+                                                                            : index === Dialogs.editChoice
+
+                                    width: parent.width
+                                    height: Math.max(Theme.targetSize, optionText.implicitHeight + Theme.spacing)
+                                    activeFocusOnTab: true
+                                    onActiveFocusChanged: if (activeFocus) {
+                                        optionsView.reveal(option)
+                                    }
 
                                     Rectangle {
-                                        anchors.centerIn: parent
-                                        visible: option.selected
-                                        width: Math.round(parent.width / 2)
+                                        anchors.fill: parent
+                                        radius: Theme.radius
+                                        color: optionTap.pressed ? Theme.surfacePressed : Theme.surfaceRaised
+                                    }
+                                    Rectangle {
+                                        id: dot
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: Theme.padding
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        width: Math.round(26 * Theme.scale)
                                         height: width
-                                        radius: width / 2
-                                        color: Theme.accent
-                                    }
-                                }
-                                Text {
-                                    id: optionText
-                                    anchors.left: dot.right
-                                    anchors.leftMargin: Theme.spacing
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: Theme.padding
-                                    anchors.verticalCenter: parent.verticalCenter
-                                    text: option.modelData
-                                    color: Theme.textPrimary
-                                    font.pixelSize: Theme.fontBody
-                                    wrapMode: Text.Wrap
-                                }
-                                MouseArea {
-                                    id: optionTap
-                                    anchors.fill: parent
-                                    onClicked: {
-                                        option.forceActiveFocus()
-                                        Dialogs.selectOption(option.index)
-                                    }
-                                }
-                                Keys.onPressed: event => {
-                                    if (event.key === Qt.Key_Select || event.key === Qt.Key_Return
-                                            || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
-                                        Dialogs.selectOption(option.index)
-                                        event.accepted = true
-                                    }
-                                }
+                                        // A check box is square, a radio button round
+                                        radius: option.checks ? Math.round(4 * Theme.scale) : width / 2
+                                        color: "transparent"
+                                        border.width: Math.max(2, Math.round(3 * Theme.scale))
+                                        border.color: option.selected ? Theme.accent : Theme.textSecondary
 
-                                FocusRing {}
+                                        Rectangle {
+                                            anchors.centerIn: parent
+                                            visible: option.selected
+                                            width: Math.round(parent.width / 2)
+                                            height: width
+                                            radius: option.checks ? Math.round(2 * Theme.scale) : width / 2
+                                            color: Theme.accent
+                                        }
+                                    }
+                                    Text {
+                                        id: optionText
+                                        anchors.left: dot.right
+                                        anchors.leftMargin: Theme.spacing
+                                        anchors.right: parent.right
+                                        anchors.rightMargin: Theme.padding
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        text: option.modelData
+                                        color: Theme.textPrimary
+                                        font.pixelSize: Theme.fontBody
+                                        wrapMode: Text.Wrap
+                                    }
+                                    MouseArea {
+                                        id: optionTap
+                                        anchors.fill: parent
+                                        onClicked: {
+                                            option.forceActiveFocus()
+                                            if (option.checks) {
+                                                Dialogs.toggleOption(option.index)
+                                            } else {
+                                                Dialogs.selectOption(option.index)
+                                            }
+                                        }
+                                    }
+                                    Keys.onPressed: event => {
+                                        if (event.key === Qt.Key_Select || event.key === Qt.Key_Return
+                                                || event.key === Qt.Key_Enter || event.key === Qt.Key_Space) {
+                                            if (option.checks) {
+                                                Dialogs.toggleOption(option.index)
+                                            } else {
+                                                Dialogs.selectOption(option.index)
+                                            }
+                                            event.accepted = true
+                                        }
+                                    }
+
+                                    FocusRing {}
+                                }
                             }
                         }
                     }
@@ -444,6 +486,8 @@ Item {
                             id: acceptButton
                             primary: true
                             visible: Dialogs.editor !== 1
+                            // Check boxes: only once something is checked
+                            enabled: Dialogs.editor !== 5 || Dialogs.editChecked.length > 0
                             text: Dialogs.acceptText
                             onClicked: {
                                 // A number typed but not confirmed with Enter still counts

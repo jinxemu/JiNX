@@ -49,7 +49,17 @@ bool SkippedInSearch(const std::string& name) {
                        [&](const char* s) { return lower == s; });
 }
 
-/// Folders called switch / nsp / xci with games in them, at most `depth` levels below `dir`.
+/// Folder names a search takes when Switch files are in them: game folders, and the folders
+/// updates and DLC are often kept in apart from the games (Emulation/storage/switch-content/
+/// updates and dlc on some cards). An update or DLC file in a scanned folder is used for its game.
+bool IsSwitchFolderName(const std::string& lower) {
+    static const char* const names[] = {"switch", "nsp", "xci", "switch-content",
+                                        "updates", "update", "dlc", "dlcs"};
+    return std::any_of(std::begin(names), std::end(names),
+                       [&](const char* n) { return lower == n; });
+}
+
+/// Folders with a Switch folder name and Switch files in them, at most `depth` levels below `dir`.
 /// Symlinks are not followed, so a link loop cannot trap the search.
 void Search(const fs::path& dir, int depth, std::vector<fs::path>& out) {
     if (depth <= 0) {
@@ -69,7 +79,7 @@ void Search(const fs::path& dir, int depth, std::vector<fs::path>& out) {
     std::sort(subdirs.begin(), subdirs.end());
     for (const auto& sub : subdirs) {
         const std::string name = Lower(sub.filename().string());
-        if ((name == "switch" || name == "nsp" || name == "xci") && HoldsGames(sub)) {
+        if (IsSwitchFolderName(name) && HoldsGames(sub)) {
             out.push_back(sub);
             continue; // scanned with its subfolders anyway
         }
@@ -91,12 +101,14 @@ std::vector<AutoFolder> FindGameFolders(const Env& env, const std::vector<Drive>
         add(env.home, {"Emulation", "roms", "switch"}); // EmuDeck
         add(env.home, {"retrodeck", "roms", "switch"}); // RetroDECK
         add(env.home, {"Games", "switch"});
+        add(env.home, {"Emulation", "storage", "switch-content"}); // updates and DLC apart
     }
     for (const auto& d : drives) {
         add(d.root, {"Emulation", "roms", "switch"});
         add(d.root, {"retrodeck", "roms", "switch"});
         add(d.root, {"roms", "switch"});
         add(d.root, {"switch"});
+        add(d.root, {"Emulation", "storage", "switch-content"});
         Search(d.root, max_depth, found);
     }
 

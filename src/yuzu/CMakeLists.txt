@@ -408,6 +408,8 @@ endif()
 
 target_link_libraries(yuzu PRIVATE nlohmann_json::nlohmann_json)
 target_link_libraries(yuzu PRIVATE common core input_common frontend_common network video_core qt_common)
+# Portable saves: the game's saves synced to its drive before a -g boot (src/save_sync)
+target_link_libraries(yuzu PRIVATE save_sync)
 # Game settings > Move's lock: a game being moved does not start (src/game_move)
 if (TARGET game_move)
     target_link_libraries(yuzu PRIVATE game_move)

@@ -6,6 +6,7 @@
 
 #pragma once
 
+#include <filesystem>
 #include <memory>
 #include <string>
 #include "common/common_funcs.h"
@@ -25,6 +26,18 @@ constexpr const char* GetSaveDataSizeFileName() {
 }
 
 using ProgramId = u64;
+
+/// Portable saves: the game this process runs keeps its saves in the save root on its own
+/// drive (a NAND folder in JiNX's layout, holding user/save). The runner sets it before boot,
+/// after putting the newest copy there (src/save_sync). Only that game's account and device
+/// saves go there; system saves and every other title stay in JiNX's NAND.
+void SetGameSaveRoot(ProgramId program_id, const std::filesystem::path& nand);
+
+struct GameSaveRoot {
+    ProgramId program_id = 0; ///< 0: none set
+    std::filesystem::path nand;
+};
+GameSaveRoot GetGameSaveRoot();
 
 /// File system interface to the SaveData archive
 class SaveDataFactory {
@@ -49,10 +62,19 @@ public:
 
     void SetAutoCreate(bool state);
 
+    /// The account and device saves of `game_program_id` are in `game_dir`, not the NAND.
+    void SetGameSaveDirectory(ProgramId game_program_id, VirtualDir game_dir);
+
 private:
+    /// The folder a save is in: the game's save root for the running game's own account and
+    /// device saves, else the NAND.
+    const VirtualDir& DirFor(SaveDataSpaceId space, SaveDataType type, u64 title_id) const;
+
     Core::System& system;
     ProgramId program_id;
     VirtualDir dir;
+    ProgramId game_program_id{};
+    VirtualDir game_dir;
     bool auto_create{true};
 };
 

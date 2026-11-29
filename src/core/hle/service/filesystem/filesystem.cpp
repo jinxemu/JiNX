@@ -4,7 +4,14 @@
 // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <atomic>
+#include <filesystem>
+#include <system_error>
 #include <utility>
+
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 #include "common/assert.h"
 #include "common/fs/fs.h"
@@ -329,6 +336,23 @@ Result VfsDirectoryServiceWrapper::GetFileTimeStampRaw(
     return ResultSuccess;
 }
 
+namespace {
+
+/// The game's save root exists and files can be written in it.
+bool UsableSaveRoot(const std::filesystem::path& nand) {
+    std::error_code ec;
+    if (!std::filesystem::is_directory(nand, ec)) {
+        return false;
+    }
+#if !defined(_WIN32)
+    return ::access(nand.c_str(), W_OK) == 0;
+#else
+    return true;
+#endif
+}
+
+} // namespace
+
 FileSystemController::FileSystemController(Core::System& system_) : system{system_} {}
 
 FileSystemController::~FileSystemController() = default;
@@ -390,8 +414,25 @@ std::shared_ptr<FileSys::SaveDataFactory> FileSystemController::CreateSaveDataFa
     auto vfs = system.GetFilesystem();
     const auto save_directory =
         vfs->OpenDirectory(Common::FS::GetEdenPathString(EdenPath::SaveDir), rw_mode);
-    return std::make_shared<FileSys::SaveDataFactory>(system, program_id,
-                                                      std::move(save_directory));
+    auto factory = std::make_shared<FileSys::SaveDataFactory>(system, program_id,
+                                                              std::move(save_directory));
+    // Portable saves: the running game's own saves in the save root on its drive
+    if (const auto root = FileSys::GetGameSaveRoot(); root.program_id != 0) {
+        if (UsableSaveRoot(root.nand)) {
+            factory->SetGameSaveDirectory(
+                root.program_id,
+                vfs->OpenDirectory(Common::FS::PathToUTF8String(root.nand), rw_mode));
+        } else {
+            // The card was pulled or is read-only: the NAND keeps the game running
+            static std::atomic_bool logged{false};
+            if (!logged.exchange(true)) {
+                LOG_WARNING(Service_FS,
+                            "Save root {} is missing or not writable; {:016X} saves to the NAND",
+                            Common::FS::PathToUTF8String(root.nand), root.program_id);
+            }
+        }
+    }
+    return factory;
 }
 
 Result FileSystemController::OpenSDMC(FileSys::VirtualDir* out_sdmc) const {

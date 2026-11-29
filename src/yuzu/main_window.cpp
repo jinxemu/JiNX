@@ -3,6 +3,9 @@
 
 // Static Qt on macOS doesn't use Vulkan
 // Other platforms do, and thus have conflicting VulkanMemoryAllocator symbols
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
 #include "core/launch_params.h"
 #if defined(QT_STATICPLUGIN) && !defined(__APPLE__)
 #undef VMA_IMPLEMENTATION
@@ -101,6 +104,7 @@
 #include "qt_common/qt_string_lookup.h"
 
 #include "qt_common/util/content.h"
+#include "qt_common/library_sources.h"
 #include "qt_common/util/fs.h"
 #include "qt_common/util/meta.h"
 #include "qt_common/util/mod.h"
@@ -154,6 +158,8 @@ static FileSys::VirtualFile VfsDirectoryCreateFileWrapper(const FileSys::Virtual
 #include "core/file_sys/common_funcs.h"
 #include "core/file_sys/romfs.h"
 #include "core/file_sys/savedata_factory.h"
+#include "content_finder/content_finder.h"
+#include "save_sync/save_sync.h"
 
 #include "core/tools/renderdoc.h"
 
@@ -363,6 +369,11 @@ inline static bool isDarkMode() {
 #endif // QT_VERSION
 }
 #endif // _WIN32
+
+namespace {
+void RegisterGameFolderContent();
+void PrepareGameSaves(const QString& game_path);
+} // namespace
 
 MainWindow::MainWindow(bool has_broken_vulkan)
     : ui{std::make_unique<Ui::MainWindow>()},
@@ -615,6 +626,9 @@ MainWindow::MainWindow(bool has_broken_vulkan)
             // --global-config: the touch front end's "Start with global settings"
             const StartGameType config_type =
                 lp.global_config ? StartGameType::Global : StartGameType::Normal;
+            RegisterGameFolderContent();
+            // Before either boot below: the game must open the save its sync put in place
+            PrepareGameSaves(game_path);
             if (apply_default_controller) {
                 // The first-run mapping must be in place before the game reads the console mode
                 deferred_boot = [this, game_path, config_type] {
@@ -641,6 +655,101 @@ MainWindow::MainWindow(bool has_broken_vulkan)
 
     CheckDirectLaunchStarted();
 }
+
+namespace {
+
+// A -g launch boots right away, while the game list registers the updates and DLC found in the
+// game folders on a worker. The ExeFS is chosen at boot and the RomFS a moment later, so a game
+// whose update is only in a game folder got the base game's code with the update's data (MK8DX
+// 4.0.1: a 64-bit update over the 32-bit base game, which crashed). Register those containers
+// first, from the same folders the game list scans.
+void RegisterGameFolderContent() {
+    if (!Settings::values.ext_content_from_game_dirs.GetValue() || !QtCommon::provider) {
+        return;
+    }
+    const auto is_container = [](const std::filesystem::path& p) {
+        std::string ext = p.extension().string();
+        std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return std::tolower(c); });
+        return ext == ".nsp" || ext == ".nsz";
+    };
+    std::size_t files = 0;
+    for (const auto& dir : LibrarySources::ScanDirs(UISettings::values.game_dirs)) {
+        const std::filesystem::path root{dir.path};
+        std::error_code ec;
+        if (root.is_relative() || !std::filesystem::is_directory(root, ec)) {
+            continue; // the built-in entries (SDMC, UserNAND, SysNAND) are installed titles
+        }
+        const auto add = [&](const std::filesystem::path& p) {
+            std::error_code ec2;
+            if (!is_container(p) || !std::filesystem::is_regular_file(p, ec2)) {
+                return;
+            }
+            if (auto file = QtCommon::vfs->OpenFile(p.string(), FileSys::OpenMode::Read)) {
+                void(QtCommon::provider->AddEntriesFromContainer(file));
+                ++files;
+            }
+        };
+        if (dir.deep_scan) {
+            for (std::filesystem::recursive_directory_iterator it{root, std::filesystem::directory_options::skip_permission_denied, ec}, end;
+                 !ec && it != end; it.increment(ec)) {
+                add(it->path());
+            }
+        } else {
+            for (std::filesystem::directory_iterator it{root, ec}, end; !ec && it != end; it.increment(ec)) {
+                add(it->path());
+            }
+        }
+    }
+    LOG_INFO(Frontend, "Registered {} update/DLC containers from the game folders before boot", files);
+}
+
+// Portable saves: a game's saves live with the game (on its drive's Eden NAND, else JiNX's own
+// NAND on that drive; internal games in JiNX's NAND), so a card moved to another device keeps
+// its progress. The newest copy of each profile's save, wherever it is, goes there first: the
+// copy it replaces is backed up and kept (src/save_sync). Then the core opens that game's saves
+// there. A root that cannot be written leaves the saves in JiNX's NAND, as before.
+void PrepareGameSaves(const QString& game_path) {
+    namespace CF = Jinx::ContentFinder;
+    namespace SS = Jinx::SaveSync;
+    using Common::FS::EdenPath;
+    const std::string path = game_path.toStdString();
+    const auto file = Core::GetGameFileFromPath(QtCommon::vfs, path);
+    const auto loader = file ? Loader::GetLoader(*QtCommon::system, file) : nullptr;
+    u64 program_id = 0;
+    if (loader == nullptr || loader->ReadProgramId(program_id) != Loader::ResultStatus::Success ||
+        program_id == 0) {
+        LOG_INFO(Frontend, "Saves: no program id read from {}; saves stay in the NAND", path);
+        return;
+    }
+    const std::filesystem::path own_nand = Common::FS::GetEdenPath(EdenPath::SaveDir);
+    const auto env = CF::ProcessEnv();
+    const auto found = SS::FindPlace(std::filesystem::path{path}, own_nand, env, CF::FindDrives(env));
+    const auto place = SS::UsablePlace(found, own_nand, true);
+    if (found.on_drive && !place.on_drive) {
+        LOG_WARNING(Frontend, "Saves: {} on {} cannot be written; {:016X} saves to the NAND",
+                    Common::FS::PathToUTF8String(found.target.nand), found.target.label, program_id);
+    }
+
+    SS::Options options;
+    options.title_id = program_id;
+    options.target = place.target;
+    options.roots = place.roots;
+    options.data_dir = Common::FS::GetEdenPath(EdenPath::EdenDir);
+    const auto result = SS::Sync(options);
+    const auto summary = SS::Describe(result);
+    if (result.Failed() > 0) {
+        LOG_ERROR(Frontend, "Saves of {:016X} in {} ({}): {}", program_id,
+                  Common::FS::PathToUTF8String(place.target.nand), place.target.label, summary);
+    } else {
+        LOG_INFO(Frontend, "Saves of {:016X} in {} ({}): {}", program_id,
+                 Common::FS::PathToUTF8String(place.target.nand), place.target.label, summary);
+    }
+    if (place.on_drive) {
+        FileSys::SetGameSaveRoot(program_id, place.target.nand);
+    }
+}
+
+} // namespace
 
 void MainWindow::CheckDirectLaunchStarted() {
     if (UISettings::values.direct_launch && !emulation_running) {
@@ -4336,6 +4445,14 @@ void MainWindow::UpdateStatusBar() {
     auto& shader_notify = QtCommon::system->GPU().ShaderNotify();
     const int shaders_building = shader_notify.ShadersBuilding();
 
+    // JINX_PERF_LOG=1: the same numbers in the log twice a second, for measuring over ssh
+    static const bool perf_log = qEnvironmentVariableIntValue("JINX_PERF_LOG") != 0;
+    if (perf_log) {
+        LOG_INFO(Frontend, "perf: fps {:.1f} frame {:.2f} ms speed {:.0f}% shaders {}",
+                 results.average_game_fps, results.frametime * 1000.0,
+                 results.emulation_speed * 100.0, shaders_building);
+    }
+
     emit statsUpdated(results, shader_notify);
 
     if (shaders_building > 0) {
@@ -5108,4 +5225,5 @@ void VolumeButton::ResetMultiplier() {
 #if !defined(QT_STATICPLUGIN) || defined(__APPLE__)
 #define VMA_IMPLEMENTATION 1
 #include "video_core/vulkan_common/vma.h"
+
 #endif

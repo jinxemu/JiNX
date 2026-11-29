@@ -130,6 +130,8 @@ target_link_libraries(jinx_ui PRIVATE Qt6::Quick Qt6::Qml Qt6::Gui Qt6::Concurre
 # The games as Steam shortcuts (src/steam_shortcuts)
 target_link_libraries(jinx_ui PRIVATE steam_shortcuts steam_shortcuts_art)
 target_link_libraries(jinx_ui PRIVATE game_move)
+# Portable saves: the game views follow the game's drive (src/save_sync)
+target_link_libraries(jinx_ui PRIVATE save_sync)
 if (UNIX AND NOT APPLE)
     # These static libraries use each other both ways (qt_common -> input_common, core <->
     # frontend_common, core -> video_core), so the GNU linker scans them as one group

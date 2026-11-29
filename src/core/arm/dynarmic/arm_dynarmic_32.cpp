@@ -4,6 +4,8 @@
 // SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <cstdlib>
+
 #include "common/settings.h"
 #include "core/arm/dynarmic/arm_dynarmic.h"
 #include "core/arm/dynarmic/arm_dynarmic_32.h"
@@ -291,6 +293,14 @@ void ArmDynarmic32::MakeJit(Common::PageTable* page_table) {
     if (!Settings::IsFastmemEnabled()) {
         config.fastmem_pointer = std::nullopt;
         config.fastmem_exclusive_access = false;
+    }
+    // JINX_NO_FAST_DISPATCH=1: without the dispatcher's lookup table (A/B measurements)
+    static const bool no_fast_dispatch = [] {
+        const char* v = std::getenv("JINX_NO_FAST_DISPATCH");
+        return v != nullptr && v[0] != '\0' && v[0] != '0';
+    }();
+    if (no_fast_dispatch) {
+        config.optimizations &= ~Dynarmic::OptimizationFlag::FastDispatch;
     }
     m_jit.emplace(config);
 }

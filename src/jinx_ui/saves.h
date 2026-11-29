@@ -49,6 +49,9 @@ public:
     Q_INVOKABLE void exportGame(const QString& titleId, const QString& uuid, const QString& gameTitle);
     Q_INVOKABLE void importGame(const QString& titleId, const QString& uuid, const QString& gameTitle);
     Q_INVOKABLE void deleteGame(const QString& titleId, const QString& uuid, const QString& gameTitle);
+    /// Lists every copy of the game's save on the device (save roots, other profiles, backups) to
+    /// choose one; the chosen copy is put in place and wins until the game saves.
+    Q_INVOKABLE void chooseSave(const QString& titleId, const QString& uuid, const QString& gameTitle);
     /// Every game's saves of one profile.
     Q_INVOKABLE void exportProfile(const QString& uuid);
     Q_INVOKABLE void importProfile(const QString& uuid);
@@ -63,8 +66,8 @@ signals:
     void changed();
 
 private:
-    enum class Action { None, ExportGame, ImportGame, DeleteGame, ExportProfile, ImportProfile,
-                        ExportData, ImportData };
+    enum class Action { None, ExportGame, ImportGame, DeleteGame, ChooseSave, ExportProfile,
+                        ImportProfile, ExportData, ImportData };
     struct Request {
         Action action = Action::None;
         u64 program_id = 0;
@@ -72,6 +75,13 @@ private:
         QString user_name;
         QString game_title;
         QString zip;
+        SaveData::Place place = SaveData::NandPlace(); ///< the game's saves (portable saves)
+        QString game_file;
+        std::vector<SaveData::SaveChoice> choices; ///< Choose save: the copies listed
+        int chosen = -1;
+        QList<int> checked; ///< Delete save: the checked copies (indexes into choices)
+        QStringList labels; ///< the listed entries, for the confirmation and the result
+        int choose_id = 0;
         int pick_id = 0;
         int ask_id = 0;
     };
@@ -80,6 +90,9 @@ private:
     void OnPicked(int id, const QString& path);
     void OnCancelled(int id);
     void OnAnswered(int id, bool accepted);
+    void OnChosen(int id, const QVariant& value);
+    QStringList ChoiceLines(int& current) const;
+    void AskDelete(const QVariant& value);
     void Start();
     void Run(Action action, const QString& title, bool cancellable,
              std::function<SaveData::Outcome(const SaveData::Progress&)> job);

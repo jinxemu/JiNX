@@ -4,6 +4,8 @@
 // SPDX-FileCopyrightText: Copyright 2018 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
+#include <mutex>
+
 #include "common/assert.h"
 #include "common/common_types.h"
 #include "common/logging.h"
@@ -61,19 +63,51 @@ SaveDataFactory::SaveDataFactory(Core::System& system_, ProgramId program_id_,
 
 SaveDataFactory::~SaveDataFactory() = default;
 
+namespace {
+std::mutex game_save_root_mutex;
+GameSaveRoot game_save_root;
+} // namespace
+
+void SetGameSaveRoot(ProgramId program_id, const std::filesystem::path& nand) {
+    std::scoped_lock lk{game_save_root_mutex};
+    game_save_root = GameSaveRoot{program_id, nand};
+}
+
+GameSaveRoot GetGameSaveRoot() {
+    std::scoped_lock lk{game_save_root_mutex};
+    return game_save_root;
+}
+
+void SaveDataFactory::SetGameSaveDirectory(ProgramId game_program_id_, VirtualDir game_dir_) {
+    game_program_id = game_program_id_;
+    game_dir = std::move(game_dir_);
+}
+
+const VirtualDir& SaveDataFactory::DirFor(SaveDataSpaceId space, SaveDataType type,
+                                          u64 title_id) const {
+    if (game_dir == nullptr || game_program_id == 0 ||
+        (space != SaveDataSpaceId::User && space != SaveDataSpaceId::SdUser) ||
+        (type != SaveDataType::Account && type != SaveDataType::Device)) {
+        return dir;
+    }
+    // As in GetFullPath: title id 0 is the calling process's own
+    return (title_id == 0 ? program_id : title_id) == game_program_id ? game_dir : dir;
+}
+
 VirtualDir SaveDataFactory::Create(SaveDataSpaceId space, const SaveDataAttribute& meta) const {
-    const auto save_directory = GetFullPath(program_id, dir, space, meta.type, meta.program_id,
+    const auto& root = DirFor(space, meta.type, meta.program_id);
+    const auto save_directory = GetFullPath(program_id, root, space, meta.type, meta.program_id,
                                             meta.user_id, meta.system_save_data_id);
 
-    return dir->CreateDirectoryRelative(save_directory);
+    return root->CreateDirectoryRelative(save_directory);
 }
 
 VirtualDir SaveDataFactory::Open(SaveDataSpaceId space, const SaveDataAttribute& meta) const {
-
-    const auto save_directory = GetFullPath(program_id, dir, space, meta.type, meta.program_id,
+    const auto& root = DirFor(space, meta.type, meta.program_id);
+    const auto save_directory = GetFullPath(program_id, root, space, meta.type, meta.program_id,
                                             meta.user_id, meta.system_save_data_id);
 
-    auto out = dir->GetDirectoryRelative(save_directory);
+    auto out = root->GetDirectoryRelative(save_directory);
 
     if (out == nullptr && (ShouldSaveDataBeAutomaticallyCreated(space, meta) && auto_create)) {
         return Create(space, meta);
@@ -154,9 +188,10 @@ std::string SaveDataFactory::GetUserGameSaveDataRoot(u128 user_id, bool future) 
 
 SaveDataSize SaveDataFactory::ReadSaveDataSize(SaveDataType type, u64 title_id,
                                                u128 user_id) const {
+    const auto& root = DirFor(SaveDataSpaceId::User, type, title_id);
     const auto path =
-        GetFullPath(program_id, dir, SaveDataSpaceId::User, type, title_id, user_id, 0);
-    const auto relative_dir = GetOrCreateDirectoryRelative(dir, path);
+        GetFullPath(program_id, root, SaveDataSpaceId::User, type, title_id, user_id, 0);
+    const auto relative_dir = GetOrCreateDirectoryRelative(root, path);
 
     const auto size_file = relative_dir->GetFile(GetSaveDataSizeFileName());
     if (size_file == nullptr || size_file->GetSize() < sizeof(SaveDataSize)) {
@@ -173,9 +208,10 @@ SaveDataSize SaveDataFactory::ReadSaveDataSize(SaveDataType type, u64 title_id,
 
 void SaveDataFactory::WriteSaveDataSize(SaveDataType type, u64 title_id, u128 user_id,
                                         SaveDataSize new_value) const {
+    const auto& root = DirFor(SaveDataSpaceId::User, type, title_id);
     const auto path =
-        GetFullPath(program_id, dir, SaveDataSpaceId::User, type, title_id, user_id, 0);
-    const auto relative_dir = GetOrCreateDirectoryRelative(dir, path);
+        GetFullPath(program_id, root, SaveDataSpaceId::User, type, title_id, user_id, 0);
+    const auto relative_dir = GetOrCreateDirectoryRelative(root, path);
 
     const auto size_file = relative_dir->CreateFile(GetSaveDataSizeFileName());
     if (size_file == nullptr) {

@@ -100,7 +100,8 @@ struct AutoFolder {
 };
 
 /// The game folders of the known layouts, internal and on every drive, and of a bounded
-/// search of each drive (folders called switch, nsp or xci with .nsp/.xci/.nsz/.xcz files in
+/// search of each drive (folders called switch, nsp, xci, or switch-content, updates, update,
+/// dlc, dlcs where updates and DLC are kept apart from the games, with .nsp/.xci/.nsz/.xcz files in
 /// them or one folder down, at most `max_depth` levels below the drive's root; hidden and
 /// system folders are skipped). Nested and duplicate folders are collapsed.
 std::vector<AutoFolder> FindGameFolders(const Env& env, const std::vector<Drive>& drives,
@@ -166,5 +167,43 @@ FirmwareFound FindFirmware(const Env& env, const std::vector<Drive>& drives,
 /// another drive is not: pulling that card mid-game would break applets and system archives.
 bool FirmwareSafeWhilePlaying(const fs::path& dir, const fs::path& game_file,
                               const std::vector<Drive>& drives);
+
+// ---- Saves ----
+
+/// A NAND folder that holds (or can hold) user saves in the yuzu layout (user/save/...): JiNX's
+/// own, another Eden-family emulator's (Eden, yuzu, suyu, citron, sudachi, torzu) at home, in
+/// EmuDeck's Emulation/storage or in a Flatpak, and the ones on each drive.
+struct SaveRoot {
+    fs::path nand;
+    std::string emulator;  ///< "JiNX", "eden", "yuzu", ... (lowercase folder name for others)
+    std::string where;     ///< "internal storage" or the drive's label
+    fs::path drive_root;   ///< the drive it is on (symlinks resolved); empty on internal storage
+    std::string drive_uuid;
+    bool own = false;      ///< JiNX's own NAND on internal storage
+};
+
+/// JiNX's own NAND on a drive, created there when the drive has no Eden-family NAND.
+inline constexpr std::string_view kOwnDriveNand[] = {"Emulation", "storage", "JiNX", "nand"};
+
+/// Every save root: `own_nand` first (also when it holds no saves yet), then the other internal
+/// ones, then each drive's <drive>/Emulation/storage/<emulator>/nand (EmuDeck) and JiNX's own
+/// <drive>/Emulation/storage/JiNX/nand. A folder reached twice (~/Emulation is often a link to
+/// the card) counts once; its drive is the one it really is on. Nothing is written.
+std::vector<SaveRoot> FindSaveRoots(const Env& env, const std::vector<Drive>& drives,
+                                    const fs::path& own_nand);
+
+struct SaveTarget {
+    fs::path nand;
+    std::string emulator;
+    std::string where;
+    bool on_drive = false;
+    bool create = false; ///< JiNX's own NAND on the game's drive, not there yet
+};
+
+/// Where the saves of the game `game_file` live (the game's saves stay with the game): the
+/// game's drive's Eden-family NAND (Eden first) when it has one, else JiNX's own NAND on that
+/// drive (create = true when it does not exist yet); `own_nand` for a game on internal storage.
+SaveTarget SaveRootForGame(const fs::path& game_file, const std::vector<SaveRoot>& roots,
+                           const std::vector<Drive>& drives, const fs::path& own_nand);
 
 } // namespace Jinx::ContentFinder

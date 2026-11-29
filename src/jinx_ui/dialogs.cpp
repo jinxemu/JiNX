@@ -55,6 +55,14 @@ void Dialogs::answer(bool accepted) {
             case Editor::Number:
                 value = done.number;
                 break;
+            case Editor::Checks: {
+                QVariantList list;
+                for (const int i : done.checked) {
+                    list.push_back(i);
+                }
+                value = list;
+                break;
+            }
             default:
                 value = done.edit_text;
                 break;
@@ -110,6 +118,39 @@ int Dialogs::askOptions(const QString& title, const QString& text, const QString
     request.options = options;
     request.choice = options.isEmpty() ? -1 : std::clamp(current, 0, static_cast<int>(options.size()) - 1);
     return enqueue(std::move(request));
+}
+
+int Dialogs::askChecks(const QString& title, const QString& text, const QStringList& options,
+                       const QString& acceptText) {
+    Request request{0, true, title, text, acceptText, tr("Cancel")};
+    request.editor = Editor::Checks;
+    request.options = options;
+    return enqueue(std::move(request));
+}
+
+QVariantList Dialogs::editChecked() const {
+    QVariantList out;
+    if (!queue.isEmpty()) {
+        for (const int i : queue.first().checked) {
+            out.push_back(i);
+        }
+    }
+    return out;
+}
+
+void Dialogs::toggleOption(int index) {
+    if (queue.isEmpty() || queue.first().editor != Editor::Checks || index < 0 ||
+        index >= queue.first().options.size()) {
+        return;
+    }
+    QList<int>& checked = queue.first().checked;
+    if (checked.contains(index)) {
+        checked.removeAll(index);
+    } else {
+        checked.push_back(index);
+        std::sort(checked.begin(), checked.end());
+    }
+    emit requestChanged();
 }
 
 QString Dialogs::editNumberText() const {

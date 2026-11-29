@@ -192,6 +192,9 @@ signals:
 
 private:
     void OnScanDone();
+    /// Portable saves: the lines the game runner added to save-notes.json since last time (a
+    /// save replaced by a newer copy, or a copy that failed), shown once in a message.
+    void ShowSaveNotes();
     void ReloadPlayTimes(bool rebuild);
     void Rebuild();
     QString FoldersSignature() const;

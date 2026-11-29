@@ -13,6 +13,7 @@ add_library(content_finder STATIC
     games.cpp
     internal.h
     keys_firmware.cpp
+    save_roots.cpp
 )
 
 create_target_directory_groups(content_finder)

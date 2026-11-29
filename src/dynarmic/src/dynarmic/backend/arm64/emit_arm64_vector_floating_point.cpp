@@ -42,7 +42,10 @@ using VectorArray = std::array<T, A64FullVectorWidth::value / mcl::bitsizeof<T>>
 
 template<typename EmitFn>
 static void MaybeStandardFPSCRValue(oaknut::CodeGenerator& code, EmitContext& ctx, bool fpcr_controlled, EmitFn emit) {
-    if (ctx.FPCR(fpcr_controlled) != ctx.FPCR()) {
+    // Two FPCR writes around every ASIMD operation are expensive (an MSR FPCR stalls the
+    // pipeline); with Unsafe_IgnoreStandardFPCRValue the operation runs under the guest's FPCR
+    // instead of the ASIMD standard value, as the x64 backend does.
+    if (ctx.FPCR(fpcr_controlled) != ctx.FPCR() && !ctx.conf.HasOptimization(OptimizationFlag::Unsafe_IgnoreStandardFPCRValue)) {
         code.MOV(Wscratch0, ctx.FPCR(fpcr_controlled).Value());
         code.MSR(oaknut::SystemReg::FPCR, Xscratch0);
         emit();

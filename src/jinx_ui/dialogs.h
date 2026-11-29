@@ -34,12 +34,15 @@ class Dialogs : public QObject {
     Q_PROPERTY(double progressValue READ progressValue NOTIFY progressChanged)
     Q_PROPERTY(bool progressCancellable READ progressCancellable NOTIFY progressChanged)
     /// What the top request asks for: 0 message / confirm, 1 a choice from a list, 2 a number,
-    /// 3 a line of text, 4 one of a few options (radio buttons) under the text, then OK. The
-    /// `edit*` properties below belong to kinds 1 to 4.
+    /// 3 a line of text, 4 one of a few options (radio buttons) under the text, then OK, 5 any
+    /// number of options (check boxes) under the text, then the accept button. The `edit*`
+    /// properties below belong to kinds 1 to 5.
     Q_PROPERTY(int editor READ editor NOTIFY requestChanged)
     /// Changes only when a request starts or ends, not on every step of a number
     Q_PROPERTY(QStringList editOptions READ editOptions NOTIFY optionsChanged)
     Q_PROPERTY(int editChoice READ editChoice NOTIFY requestChanged)
+    /// Kind 5: the indexes of the checked options.
+    Q_PROPERTY(QVariantList editChecked READ editChecked NOTIFY requestChanged)
     Q_PROPERTY(QString editNumberText READ editNumberText NOTIFY requestChanged)
     /// 0..1 position of the number between its minimum and maximum.
     Q_PROPERTY(double editNumberFraction READ editNumberFraction NOTIFY requestChanged)
@@ -82,6 +85,7 @@ public:
     int editChoice() const {
         return queue.isEmpty() ? -1 : queue.first().choice;
     }
+    QVariantList editChecked() const;
     QString editNumberText() const;
     double editNumberFraction() const;
     QString editRangeText() const;
@@ -140,10 +144,17 @@ public:
     /// nothing when cancelled.
     Q_INVOKABLE int askOptions(const QString& title, const QString& text,
                                const QStringList& options, int current = 0);
+    /// Ask for any number of `options`, shown as check boxes under `text`; none starts checked.
+    /// The accept button (`acceptText`) works once one is checked. `edited` carries the checked
+    /// indexes (a QVariantList of ints, in order) after accepting, or nothing when cancelled.
+    Q_INVOKABLE int askChecks(const QString& title, const QString& text,
+                              const QStringList& options, const QString& acceptText);
     /// Dialog buttons for the editors. `pickChoice` answers at once.
     Q_INVOKABLE void pickChoice(int index);
     /// Selects an option of `askOptions`; OK answers.
     Q_INVOKABLE void selectOption(int index);
+    /// Checks or unchecks an option of `askChecks`.
+    Q_INVOKABLE void toggleOption(int index);
     /// Moves the number by `steps` steps (negative goes down), staying inside its range.
     Q_INVOKABLE void stepNumber(int steps);
     /// Sets the number from where the bar was tapped (0..1).
@@ -182,7 +193,7 @@ signals:
     void progressCancelled();
 
 private:
-    enum class Editor { None, Choice, Number, Text, Options };
+    enum class Editor { None, Choice, Number, Text, Options, Checks };
     struct Request {
         int id;
         bool confirm;
@@ -193,6 +204,7 @@ private:
         Editor editor = Editor::None;
         QStringList options;
         int choice = -1;
+        QList<int> checked; ///< Checks: sorted
         qlonglong number = 0;
         qlonglong min = 0;
         qlonglong max = 0;

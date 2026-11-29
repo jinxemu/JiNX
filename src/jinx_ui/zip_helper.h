@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include <QDateTime>
 #include <QList>
 #include <QString>
 
@@ -23,6 +24,7 @@ struct Entry {
     QString name; ///< path inside the ZIP, '/' separated; folders end with '/'
     u64 size = 0;
     bool symlink = false;
+    QDateTime modified; ///< the file time stored in the ZIP
 };
 
 /// One folder to pack: its files go into the ZIP as `prefix/<path inside the folder>`.

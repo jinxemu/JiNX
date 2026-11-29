@@ -8,7 +8,9 @@
 
 #pragma once
 
+#include <algorithm>
 #include <map>
+#include <memory>
 #include <optional>
 
 #include "common/common_types.h"
@@ -83,6 +85,43 @@ protected:
 
     ExceptionHandler exception_handler;
     FastmemManager fastmem_manager;
+
+    // FastDispatch: a direct-mapped cache of block_entries that the dispatcher reads in emitted
+    // code, so a jump the block links and the return stack buffer miss does not need a call into
+    // GetOrEmit and a hash map lookup. Only allocated when the optimization is on. An entry is
+    // dropped when its block is invalidated, and the whole table on ClearCache, so it never
+    // points into code that is gone. The emitted lookup and FastDispatchIndex must agree.
+    struct FastDispatchEntry {
+        u64 location_descriptor = 0xFFFF'FFFF'FFFF'FFFFull;
+        CodePtr code_ptr = nullptr;
+    };
+    static_assert(sizeof(FastDispatchEntry) == 16);
+    static constexpr std::size_t fast_dispatch_table_bits = 16;
+    static constexpr std::size_t fast_dispatch_table_size = std::size_t{1} << fast_dispatch_table_bits;
+    static std::size_t FastDispatchIndex(u64 descriptor) {
+        u64 h = descriptor ^ (descriptor >> 32);
+        h ^= h >> 16;
+        return static_cast<std::size_t>(h & (fast_dispatch_table_size - 1));
+    }
+    void FastDispatchStore(IR::LocationDescriptor descriptor, CodePtr code_ptr) {
+        if (fast_dispatch_table) {
+            fast_dispatch_table[FastDispatchIndex(descriptor.Value())] = {descriptor.Value(), code_ptr};
+        }
+    }
+    void FastDispatchForget(IR::LocationDescriptor descriptor) {
+        if (fast_dispatch_table) {
+            auto& entry = fast_dispatch_table[FastDispatchIndex(descriptor.Value())];
+            if (entry.location_descriptor == descriptor.Value()) {
+                entry = {};
+            }
+        }
+    }
+    void FastDispatchClear() {
+        if (fast_dispatch_table) {
+            std::fill_n(fast_dispatch_table.get(), fast_dispatch_table_size, FastDispatchEntry{});
+        }
+    }
+    std::unique_ptr<FastDispatchEntry[]> fast_dispatch_table;
 
     struct PreludeInfo {
         std::ptrdiff_t end_of_prelude;
