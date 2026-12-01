@@ -34,7 +34,7 @@ grep -qs "CMAKE_HOME_DIRECTORY:INTERNAL=/work/src" "$B/CMakeCache.txt" || rm -rf
 cmake -S /work/src -B "$B" -DCPM_SOURCE_CACHE=/work/cpm -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_INSTALL_PREFIX=/usr -DYUZU_TESTS=OFF \
   -DCPMUTIL_FORCE_BUNDLED=ON -DYUZU_USE_BUNDLED_FFMPEG=OFF -DYUZU_USE_EXTERNAL_FFMPEG=ON -DENABLE_QT_TRANSLATION=ON \
-  -DYUZU_USE_BUNDLED_QT=OFF -DQt6_DIR=/work/qt/lib/cmake/Qt6
+  -DYUZU_USE_BUNDLED_QT=OFF -DQt6_DIR=/work/qt/lib/cmake/Qt6 -DJINX_COMPANION_MODULES_DIR=/companion-modules
 cmake --build "$B"
 
 # Stage into an AppDir and pack it
@@ -87,6 +87,11 @@ ls squashfs-root/usr/plugins/platforms/libqwayland*.so squashfs-root/usr/plugins
 # ... and the Qt Quick modules + the touch front end
 [ -d squashfs-root/usr/qml/QtQuick ] && [ -x squashfs-root/usr/bin/JiNX-ui ] ||
   { echo "Qt Quick modules or JiNX-ui missing from the AppImage" >&2; exit 1; }
+
+# ... and the companion game modules with their index
+[ -s squashfs-root/usr/share/JiNX/companion-modules/index.txt ] &&
+  ls squashfs-root/usr/share/JiNX/companion-modules/*/subsdk1 ||
+  { echo "companion modules missing from the AppImage" >&2; exit 1; }
 
 # Highest glibc / libstdc++ symbol versions required by every ELF inside (same extraction as above)
 {

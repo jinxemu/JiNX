@@ -934,6 +934,9 @@ QVariantList GameAddons::items() const {
         } else if (a.source == FileSys::PatchSource::Packed) {
             removable = false;
             note = tr("Packed in the game file.");
+        } else if (a.source == FileSys::PatchSource::BuiltIn) {
+            removable = false;
+            note = tr("Built into JiNX, for JiNX Companion. It can be switched off, not removed.");
         } else if (a.type == FileSys::PatchType::Mod && a.location.isEmpty()) {
             removable = false;
             note = tr("From the SD card's mod folder.");

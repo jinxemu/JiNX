@@ -11,7 +11,7 @@ Item {
 
     property var args
     readonly property bool hasFolder: {
-        GameFolders.count
+        Theme.depend(GameFolders.count)
         return GameFolders.hasGamesFolder()
     }
 

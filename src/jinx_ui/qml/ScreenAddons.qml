@@ -120,7 +120,7 @@ Item {
                         id: addon
                         required property int index
                         readonly property var modelData: {
-                            Addons.revision
+                            Theme.depend(Addons.revision)
                             return Addons.item(index)
                         }
                         width: rows.width

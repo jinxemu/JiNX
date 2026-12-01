@@ -15,7 +15,7 @@ Item {
     readonly property string titleId: args && args.titleId ? args.titleId : ""
     readonly property string gameTitle: args && args.gameTitle ? args.gameTitle : ""
     readonly property var rows: {
-        Controllers.revision
+        Theme.depend(Controllers.revision)
         return Controllers.rows(root.titleId)
     }
 

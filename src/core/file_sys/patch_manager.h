@@ -37,6 +37,7 @@ enum class PatchSource {
     SDMC,
     External,
     Packed,
+    BuiltIn, ///< shipped with JiNX (the companion module)
 };
 
 struct Patch {
@@ -120,6 +121,10 @@ private:
     /// The one update this game runs with, the same for its code and its data (nullopt: none).
     [[nodiscard]] std::optional<UpdateChoice> ChooseUpdate(ContentRecordType type) const;
     void ApplyLayeredFS(VirtualFile& romfs, ContentRecordType type) const;
+    [[nodiscard]] VirtualDir CompanionModuleLayer(const VirtualDir& exefs,
+                                                  const std::vector<VirtualDir>& layers,
+                                                  const std::string& user_mod_with_slot,
+                                                  const std::vector<std::string>& disabled) const;
     [[nodiscard]] std::vector<VirtualFile> CollectPatches(const std::vector<VirtualDir>& patch_dirs,
                                                           const std::string& build_id) const;
 

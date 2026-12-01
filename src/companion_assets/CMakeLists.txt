@@ -14,6 +14,8 @@ set(COMPANION_ASSETS_SOURCES
     botw/icons.cpp
     botw/items.cpp
     botw/items.h
+    botw/module_points.cpp
+    botw/module_points.h
     botw/points.cpp
     botw/recipes.cpp
     botw/reveal.cpp

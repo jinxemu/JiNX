@@ -11,7 +11,7 @@ Item {
     property var args
     readonly property string uuid: args && args.uuid ? args.uuid : ""
     readonly property var profile: {
-        Profiles.revision
+        Theme.depend(Profiles.revision)
         return uuid.length > 0 ? Profiles.user(uuid) : ({})
     }
     readonly property bool exists: profile.uuid !== undefined

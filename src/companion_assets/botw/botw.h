@@ -1,7 +1,7 @@
 // SPDX-FileCopyrightText: Copyright 2026 JiNX Project
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Breath of the Wild 1.9.0: the game profile (schema botw/1), wayfarer_assets/botw.
+// Breath of the Wild 1.9.0: the game profile (schema botw/1), jinx_companion_assets/botw.
 
 #pragma once
 

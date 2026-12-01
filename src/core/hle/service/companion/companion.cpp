@@ -5,12 +5,15 @@
 #include <memory>
 #include <mutex>
 #include <span>
+#include <thread>
 #include <string_view>
 
 #include <fmt/format.h>
 
 #include "common/hex_util.h"
 #include "common/logging.h"
+#include "companion_assets/botw/module_points.h"
+#include "companion_assets/formats.h"
 #include "core/core.h"
 #include "core/file_sys/control_metadata.h"
 #include "core/file_sys/patch_manager.h"
@@ -85,12 +88,50 @@ struct Channel {
             });
     }
 
+    ~Channel() {
+        if (points_thread.joinable()) {
+            points_thread.join();
+        }
+    }
+
+    /// The BotW module's points table, from the player's own RomFS: built on its own thread
+    /// after the module's hello and sent to the module ahead of the clients' commands. Without it
+    /// the module has no points (the rest works). One log line says what was sent or why not.
+    void SendBotwPoints(Core::System& system) {
+        if (points_thread.joinable()) {
+            points_thread.join();
+        }
+        points_thread = std::thread([this, &system] {
+            try {
+                auto dir = OpenRunningRomFS(system);
+                if (dir == nullptr) {
+                    throw CompanionAssets::FormatError("the game's RomFS could not be opened");
+                }
+                VfsAssetSource source{std::move(dir)};
+                const auto table = CompanionAssets::Botw::BuildModulePoints(source);
+                const nlohmann::json message = {
+                    {"v", ProtocolVersion}, {"type", "points.table"}, {"schema", "botw/1"},
+                    {"format", 1}, {"rows", CompanionAssets::Botw::EncodeModulePoints(table)}};
+                if (!bridge.SendToModule(message.dump())) {
+                    throw CompanionAssets::FormatError("the module is gone or the table is too large");
+                }
+                LOG_INFO(Service_Companion,
+                         "Points table sent to the module: {} travel points, {} other points ({})",
+                         table.points.size(), table.extra.size(), table.from);
+            } catch (const std::exception& e) {
+                LOG_WARNING(Service_Companion, "Points table not sent, the module has no points: {}",
+                            e.what());
+            }
+        });
+    }
+
     Bridge bridge;
     // After the bridge: destroyed first, so a build still running stops (and reports) while the
     // bridge is there
     AssetsJob assets;
     std::mutex owner_mutex;
     const void* owner = nullptr; // the session whose module said Hello
+    std::thread points_thread;
 };
 
 Result ToResult(PushStatus status) {
@@ -157,6 +198,9 @@ private:
         }
         channel->bridge.ModuleConnected(hello.value("schema", nlohmann::json{}),
                                         hello.value("module", nlohmann::json{}));
+        if (hello.value("schema", nlohmann::json{}) == "botw/1") {
+            channel->SendBotwPoints(system);
+        }
         R_SUCCEED();
     }
 

@@ -13,14 +13,14 @@ Item {
 
     property var args
     readonly property bool hasFolder: {
-        GameFolders.count
+        Theme.depend(GameFolders.count)
         return GameFolders.hasGamesFolder()
     }
 
     // The game the large card shows (Library.card falls back to the remembered or first game)
     property string selectedId
     readonly property var selected: {
-        Library.count
+        Theme.depend(Library.count)
         return Library.card(selectedId)
     }
     readonly property bool hasCard: Library.count > 0 && selected.titleId !== undefined

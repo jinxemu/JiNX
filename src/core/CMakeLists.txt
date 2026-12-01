@@ -55,6 +55,8 @@ add_library(core STATIC
     file_sys/card_image.cpp
     file_sys/card_image.h
     file_sys/common_funcs.h
+    file_sys/companion_modules.cpp
+    file_sys/companion_modules.h
     file_sys/content_archive.cpp
     file_sys/content_archive.h
     file_sys/control_metadata.cpp

@@ -308,4 +308,12 @@ if (ANDROID)
     target_include_directories(yuzu-android PRIVATE android/app/src/main)
 endif()
 
+# The companion game modules, built outside CMake by src/companion_modules/build.sh (scripts/build.sh
+# passes their output folder): <title id>/subsdk1 and index.txt, found at
+# <exe>/../share/JiNX/companion-modules/ (core/file_sys/companion_modules.h)
+set(JINX_COMPANION_MODULES_DIR "" CACHE PATH "Built companion modules to install (empty: none)")
+if (JINX_COMPANION_MODULES_DIR)
+    install(DIRECTORY "${JINX_COMPANION_MODULES_DIR}/" DESTINATION "share/JiNX/companion-modules")
+endif()
+
 include(GenerateDepHashes)

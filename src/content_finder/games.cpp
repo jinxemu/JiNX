@@ -59,7 +59,20 @@ bool IsSwitchFolderName(const std::string& lower) {
                        [&](const char* n) { return lower == n; });
 }
 
-/// Folders with a Switch folder name and Switch files in them, at most `depth` levels below `dir`.
+/// Switch files directly in `dir` (not in its subfolders).
+bool HoldsGamesDirectly(const fs::path& dir) {
+    std::error_code ec;
+    for (fs::directory_iterator it{dir, ec}, end; !ec && it != end; it.increment(ec)) {
+        if (IsGameFile(it->path()) && IsFile(it->path())) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/// Folders with Switch files in them, at most `depth` levels below `dir`: any folder that holds
+/// them directly, whatever its name (a card may keep updates in "unused updates" or the like),
+/// and a folder with a Switch folder name that holds them directly or one folder down.
 /// Symlinks are not followed, so a link loop cannot trap the search.
 void Search(const fs::path& dir, int depth, std::vector<fs::path>& out) {
     if (depth <= 0) {
@@ -79,7 +92,7 @@ void Search(const fs::path& dir, int depth, std::vector<fs::path>& out) {
     std::sort(subdirs.begin(), subdirs.end());
     for (const auto& sub : subdirs) {
         const std::string name = Lower(sub.filename().string());
-        if (IsSwitchFolderName(name) && HoldsGames(sub)) {
+        if ((IsSwitchFolderName(name) && HoldsGames(sub)) || HoldsGamesDirectly(sub)) {
             out.push_back(sub);
             continue; // scanned with its subfolders anyway
         }

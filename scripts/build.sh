@@ -2,6 +2,8 @@
 # Build the Linux AppImage in docker. Usage: scripts/build.sh <arm64|x86_64>
 # Output: $JINX_OUT (default: out/ in the repo)/JiNX-<arch>-<git short hash>.AppImage
 # A release build: JINX_GIT_TAG=<version tag> (the version JiNX shows; also the AppImage's name).
+# The companion game modules are built first (src/companion_modules/build.sh; no game files needed,
+# its optional JINX_* checks come from the environment); a failed module build fails the build.
 set -euo pipefail
 
 ARCH="${1:-}"
@@ -37,6 +39,10 @@ CONTAINER="jinx-build-$ARCH"
 [ "$(df -Pk ~ | awk 'NR==2{print int($4/1048576)}')" -ge 50 ] || { echo "less than 50 GB free, stopping" >&2; exit 1; }
 mkdir -p "$OUT"
 
+# Companion modules: built on the host in their own pinned container, then installed into the AppImage
+MODULES="${JINX_COMPANION_OUT:-$HOME/.cache/jinx-companion-modules/out}"
+bash "$ROOT/src/companion_modules/build.sh" "$MODULES"
+
 docker build --platform "$PLATFORM" --build-arg ARCH="$LD_ARCH" -t "$IMAGE" "$ROOT/scripts/docker"
 docker volume create "$VOLUME" >/dev/null
 docker rm -f "$CONTAINER" >/dev/null 2>&1 || true   # only our own previous container
@@ -44,7 +50,7 @@ docker rm -f "$CONTAINER" >/dev/null 2>&1 || true   # only our own previous cont
 # Source read-only; build tree + dependency caches live in the volume
 docker run --name "$CONTAINER" --platform "$PLATFORM" \
   -v "$ROOT":/src:ro -v "$ROOT/scripts/docker/build-in-container.sh":/build-in-container.sh:ro -v "$ROOT/scripts/docker/build-qt.sh":/build-qt.sh:ro \
-  -v "$VOLUME":/work -e JINX_GIT_REFSPEC="$BRANCH" -e JINX_GIT_COMMIT="$COMMIT" -e JINX_GIT_TAG="$TAG" \
+  -v "$VOLUME":/work -v "$MODULES":/companion-modules:ro -e JINX_GIT_REFSPEC="$BRANCH" -e JINX_GIT_COMMIT="$COMMIT" -e JINX_GIT_TAG="$TAG" \
   "$IMAGE" bash /build-in-container.sh "$NAME" 2>&1 | cat
 docker cp "$CONTAINER:/out/$NAME" "$OUT/$NAME"
 docker cp "$CONTAINER:/out/$NAME.scan.txt" "$OUT/$NAME.scan.txt"

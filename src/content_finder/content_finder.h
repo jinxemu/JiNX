@@ -100,12 +100,13 @@ struct AutoFolder {
 };
 
 /// The game folders of the known layouts, internal and on every drive, and of a bounded
-/// search of each drive (folders called switch, nsp, xci, or switch-content, updates, update,
-/// dlc, dlcs where updates and DLC are kept apart from the games, with .nsp/.xci/.nsz/.xcz files in
-/// them or one folder down, at most `max_depth` levels below the drive's root; hidden and
-/// system folders are skipped). Nested and duplicate folders are collapsed.
+/// search of each drive: any folder with .nsp/.xci/.nsz/.xcz files directly in it, whatever its
+/// name, and folders called switch, nsp, xci, switch-content, updates, update, dlc or dlcs with
+/// them in it or one folder down, at most `max_depth` levels below the drive's root; hidden and
+/// system folders are skipped. Nested and duplicate folders are collapsed. When a game has more
+/// than one update in these folders, the newest one is used.
 std::vector<AutoFolder> FindGameFolders(const Env& env, const std::vector<Drive>& drives,
-                                        int max_depth = 3);
+                                        int max_depth = 6);
 
 struct ScanDir {
     std::string path;

@@ -15,14 +15,12 @@ Item {
     // Read again when the screen comes back (a settings screen may have changed the file)
     property int revision: 0
     readonly property var info: {
-        revision
-        Library.count
-        Library.scanning // a moved game has its new file after the rescan
+        // a moved game has its new file after the rescan
+        Theme.depend(revision, Library.count, Library.scanning)
         return titleId.length > 0 ? Library.detail(titleId) : ({})
     }
     readonly property var props: {
-        revision
-        GameProperties.revision
+        Theme.depend(revision, GameProperties.revision)
         return titleId.length > 0 ? GameProperties.state(titleId) : ({})
     }
     property int clearId: 0
@@ -238,7 +236,7 @@ Item {
                           ? qsTr("A shortcut in Steam's library with the game's title and art.")
                           : qsTr("\"Add games to Steam\" is off in Settings - Steam library.")
                     checked: {
-                        SteamLibrary.revision
+                        Theme.depend(SteamLibrary.revision)
                         return SteamLibrary.isShown(root.titleId)
                     }
                     onActiveFocusChanged: if (activeFocus) scroller.reveal(y, y + height)

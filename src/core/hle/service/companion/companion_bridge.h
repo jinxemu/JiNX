@@ -84,6 +84,9 @@ public:
     /// Any other module message (result, ack, event). A result or ack goes to the client that sent
     /// the command; anything else to every client.
     PushStatus PushMessage(std::string_view message);
+    /// A message of JiNX's own for the module (the BotW points table), ahead of the clients'
+    /// commands. False when no module is connected or the message is too large.
+    bool SendToModule(std::string message);
     /// The next client message for the module, or nullopt. A message longer than max_size stays
     /// queued and its size is returned in needed.
     std::optional<std::string> PopCommand(std::size_t max_size, std::size_t& needed);

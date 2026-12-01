@@ -114,6 +114,9 @@ target_sources(jinx_ui PRIVATE
     steam_library.cpp steam_library.h
     # Game settings > Move (src/game_move)
     game_mover.cpp game_mover.h
+    # The offer to install JiNX Companion (docs/companion-store.md)
+    companion_offer.cpp companion_offer.h
+    companion_offer_logic.cpp companion_offer_logic.h
 )
 
 # vma.h is third-party code that does not build warning free

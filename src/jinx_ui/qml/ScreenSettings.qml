@@ -87,7 +87,7 @@ Item {
                 cacheBuffer: Theme.targetSize * 200
                 boundsBehavior: Flickable.StopAtBounds
                 model: {
-                    settings.perGame
+                    Theme.depend(settings.perGame)
                     // Screens of their own are not part of the in-game menu's settings
                     return settings.sections().filter(section => !(root.live && section.id.startsWith("screen:")))
                 }

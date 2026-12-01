@@ -1,0 +1,4 @@
+# exlaunch, the hook framework the modules are built with (GPL-2.0). Cloned at build time at this
+# commit, then 0001-minimal-init-and-subsdk-slot.patch is applied; it is not vendored here.
+EXLAUNCH_REPO=https://github.com/shadowninja108/exlaunch
+EXLAUNCH_COMMIT=f9f4b0dd07b68f97958cb9c79228bbca22ca80d5

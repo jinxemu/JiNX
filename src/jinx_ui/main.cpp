@@ -41,6 +41,7 @@
 #include "saves.h"
 #include "steam_library.h"
 #include "game_mover.h"
+#include "companion_offer.h"
 
 // QML creates a singleton with its default constructor when it has one, ignoring create(); that
 // gave the QML side its own empty Navigation/Shell/Dialogs (blank window). Keep them non-default.
@@ -222,6 +223,8 @@ int main(int argc, char* argv[]) {
         JinxUi::Setup::instance()->openWhenNeeded();
         // A game move that a crash or a power cut cut short is finished or put back
         JinxUi::GameMover::instance()->RecoverAtStart();
+        // After each library scan: the offer to install JiNX Companion (two-screen devices)
+        JinxUi::CompanionOffer::instance();
     }
 
 

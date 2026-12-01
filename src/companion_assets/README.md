@@ -3,7 +3,7 @@
 Builds the runtime assets of the Wayfarer companion app (map tiles, the reveal pictures and
 outlines) **on the player's device, straight from the game file**: from the RomFS the game runs
 (base + update), no RomFS dump, nothing prebuilt. It is a C++ port of the app repo's Python
-builder (`tools/assets/wayfarer_assets`, docs in its `docs/ASSETS.md`), which stays the spec: the
+builder (`tools/assets/jinx_companion_assets`, docs in its `docs/ASSETS.md`), which stays the spec: the
 output layout, file names, JSON (byte for byte) and pixels are the Python's; only the PNG bytes
 differ (other filters and zlib settings, same pixels).
 
@@ -253,7 +253,7 @@ JiNX --companion-assets-extract <dir> --game <file>     # copies the files the b
 `--game` opens the file through JiNX's loader with the installed update and the user's keys
 (the same patched RomFS the running game gets) and prints the timings per part. The extract
 folder is a RomFS layout the Python builder reads too, for comparisons on the device:
-`wayfarer-assets build --romfs <dir> --out <dir2> --only tiles,reveal`.
+`jinx-companion-assets build --romfs <dir> --out <dir2> --only tiles,reveal`.
 
 ## Tests (standalone, any desktop)
 
@@ -263,9 +263,9 @@ cmake --build build-ca
 build-ca/companion_assets_tool selftest   # includes the MK8DX camera record, projection, height scale, fit and keys, and the BYML binary nodes
 build-ca/companion_assets_tool mk8dx      # the mk8dx/1 build of a made-up RomFS, verified (below)
 # also with -DCA_SANITIZE=ON (ASan + UBSan): a lifetime bug that clang builds survive crashes GCC builds
-python3 src/companion_assets/tests/make_synthetic_romfs.py --wayfarer <app repo>/tools/assets --out /tmp/romfs
+python3 src/companion_assets/tests/make_synthetic_romfs.py --companion <app repo>/tools/assets --out /tmp/romfs
 build-ca/companion_assets_tool build --romfs /tmp/romfs --out /tmp/out-cpp --priority H-4
-(cd <app repo>/tools/assets && python3 -m wayfarer_assets.cli build --romfs /tmp/romfs --out /tmp/out-py --only tiles,theme,reveal)
+(cd <app repo>/tools/assets && python3 -m jinx_companion_assets.cli build --romfs /tmp/romfs --out /tmp/out-py --only tiles,theme,reveal)
 build-ca/companion_assets_tool compare /tmp/out-py /tmp/out-cpp     # JSON bytes, PNG pixels
 ```
 
@@ -284,11 +284,11 @@ LocationArea, message, pouch, tag and cooking tables, icons; `tests/synthetic_th
 theme's archive and fonts):
 
 ```
-python3 src/companion_assets/tests/synthetic_totk.py --wayfarer <app repo>/tools/assets --out /tmp/totk
+python3 src/companion_assets/tests/synthetic_totk.py --companion <app repo>/tools/assets --out /tmp/totk
 build-ca/companion_assets_tool build --romfs /tmp/totk --out /tmp/totk-cpp --priority surface:H-4/depths:A-1 --layer surface
-(cd <app repo>/tools/assets && python3 -m wayfarer_assets.cli build --game totk --romfs /tmp/totk --out /tmp/totk-py)
+(cd <app repo>/tools/assets && python3 -m jinx_companion_assets.cli build --game totk --romfs /tmp/totk --out /tmp/totk-py)
 build-ca/companion_assets_tool compare /tmp/totk-py /tmp/totk-cpp
-python3 src/companion_assets/tests/astc_blocks.py --wayfarer <app repo>/tools/assets --out /tmp/astc.bin
+python3 src/companion_assets/tests/astc_blocks.py --companion <app repo>/tools/assets --out /tmp/astc.bin
 build-ca/companion_assets_tool astc /tmp/astc.bin       # 560,000 blocks, every 2D size, sRGB and linear
 ```
 

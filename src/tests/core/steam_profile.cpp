@@ -124,7 +124,7 @@ TEST_CASE("SteamProfile: every launch ensures and selects the account's profile"
     dev.Accounts({{IdA, "player_a", "Alpha"}, {IdB, "player_b", "Bravo"}});
     dev.Avatar(IdA);
 
-    ProfileManager manager; // creates the default "Eden" user on an empty NAND
+    ProfileManager manager; // creates the default "JiNX" user on an empty NAND
     REQUIRE(manager.GetUserCount() == 1);
     const auto eden = *manager.GetUser(0);
     const auto uuid_a = Common::Steam::ProfileUuidForSteamId(IdA);

@@ -3,10 +3,10 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Writes a made-up RomFS in the layout of Breath of the Wild's map files, at the real sizes
 (3000 px MapTex_, 840 px MapTex1_, BC1, block-linear), so the C++ builder can be compared with the
-Python one (wayfarer_assets) on the same input. Nothing here comes from the game: every picture is
+Python one (jinx_companion_assets) on the same input. Nothing here comes from the game: every picture is
 a generated pattern, every name invented.
 
-  python3 make_synthetic_romfs.py --wayfarer <companion repo>/tools/assets --out <dir> [--small]
+  python3 make_synthetic_romfs.py --companion <companion repo>/tools/assets --out <dir> [--small]
                                   [--icons N]
 
 --small writes 8 px cells instead (fast; for a quick check of the formats only, not for the
@@ -331,14 +331,14 @@ def write_item_data(root, packed, messages, location_names, n_icons, formats, ms
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--wayfarer", required=True, help="the companion repo's tools/assets")
+    ap.add_argument("--companion", required=True, help="the companion repo's tools/assets")
     ap.add_argument("--out", required=True)
     ap.add_argument("--small", action="store_true")
     ap.add_argument("--icons", type=int, default=1000, help="item icons to write (default 1000)")
     ap.add_argument("--theme-broken", action="store_true", help="theme inputs with pieces missing")
     a = ap.parse_args()
-    sys.path.insert(0, a.wayfarer)
-    from wayfarer_assets import formats, msbt
+    sys.path.insert(0, a.companion)
+    from jinx_companion_assets import formats, msbt
     from tests import synth
 
     root = a.out

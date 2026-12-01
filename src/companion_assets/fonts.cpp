@@ -12,13 +12,37 @@ namespace CompanionAssets::Fonts {
 
 namespace {
 
-constexpr u32 Magic = 0x18029A7F;
 constexpr const char* BodyFile = "WayfarerGameFont.ttf";
 constexpr const char* GlyphOut = "ZeldaGlyphs-v2-Deco.otf";
 
 u32 Le32(const u8* p) {
     return static_cast<u32>(p[0]) | static_cast<u32>(p[1]) << 8 | static_cast<u32>(p[2]) << 16 |
            static_cast<u32>(p[3]) << 24;
+}
+
+u32 Be32(const u8* p) {
+    return static_cast<u32>(p[0]) << 24 | static_cast<u32>(p[1]) << 16 |
+           static_cast<u32>(p[2]) << 8 | static_cast<u32>(p[3]);
+}
+
+/// A plain font of `size` bytes in `font`: its table count is sane and every table record lies
+/// inside it.
+bool LooksLikeFont(const std::vector<u8>& font, std::size_t size) {
+    if (size < 12 || size > font.size()) {
+        return false;
+    }
+    const std::size_t tables = static_cast<std::size_t>(font[4]) << 8 | font[5];
+    if (tables == 0 || tables > 256 || 12 + 16 * tables > size) {
+        return false;
+    }
+    for (std::size_t i = 0; i < tables; ++i) {
+        const u8* rec = font.data() + 12 + 16 * i;
+        const u64 end = static_cast<u64>(Be32(rec + 8)) + Be32(rec + 12);
+        if (end > size) {
+            return false;
+        }
+    }
+    return true;
 }
 
 } // Anonymous namespace
@@ -29,29 +53,35 @@ std::vector<u8> DecodeObfuscated(std::span<const u8> data) {
                           "bytes at offset 0 (actual buffer size is " +
                           std::to_string(data.size()) + ")");
     }
-    const u32 w0 = Le32(data.data()), w1 = Le32(data.data() + 4);
-    const u32 key = w0 ^ Magic;
-    const u32 sw = w1 ^ key;
-    const std::size_t size =
-        (sw & 0xFF) << 24 | (sw >> 8 & 0xFF) << 16 | (sw >> 16 & 0xFF) << 8 | (sw >> 24);
+    // An 8-byte header, then the font XORed with one 32-bit key. A plain font starts with one of
+    // a few standard tags, so each tag gives a candidate key; the one that yields a whole font
+    // (size word and table directory) is it. No key or header value is stored here.
+    const u32 w1 = Le32(data.data() + 4);
     const auto body = data.subspan(8);
-    std::vector<u8> out(body.begin(), body.end());
     const std::size_t n = body.size() / 4;
-    for (std::size_t i = 0; i < n; ++i) {
-        const u32 w = Le32(body.data() + 4 * i) ^ key;
-        out[4 * i] = static_cast<u8>(w);
-        out[4 * i + 1] = static_cast<u8>(w >> 8);
-        out[4 * i + 2] = static_cast<u8>(w >> 16);
-        out[4 * i + 3] = static_cast<u8>(w >> 24);
-    }
-    const bool known = out.size() >= 4 && (std::memcmp(out.data(), "OTTO", 4) == 0 ||
-                                           std::memcmp(out.data(), "\x00\x01\x00\x00", 4) == 0 ||
-                                           std::memcmp(out.data(), "true", 4) == 0);
-    if (!known || size > out.size()) {
+    if (n == 0) {
         throw FormatError("unknown font obfuscation");
     }
-    out.resize(size);
-    return out;
+    static constexpr const char* Tags[] = {"OTTO", "\x00\x01\x00\x00", "true"};
+    for (const char* tag : Tags) {
+        const u32 key = Le32(body.data()) ^ Le32(reinterpret_cast<const u8*>(tag));
+        const u32 sw = w1 ^ key;
+        const std::size_t size =
+            (sw & 0xFF) << 24 | (sw >> 8 & 0xFF) << 16 | (sw >> 16 & 0xFF) << 8 | (sw >> 24);
+        std::vector<u8> out(body.begin(), body.end());
+        for (std::size_t i = 0; i < n; ++i) {
+            const u32 w = Le32(body.data() + 4 * i) ^ key;
+            out[4 * i] = static_cast<u8>(w);
+            out[4 * i + 1] = static_cast<u8>(w >> 8);
+            out[4 * i + 2] = static_cast<u8>(w >> 16);
+            out[4 * i + 3] = static_cast<u8>(w >> 24);
+        }
+        if (LooksLikeFont(out, size)) {
+            out.resize(size);
+            return out;
+        }
+    }
+    throw FormatError("unknown font obfuscation");
 }
 
 std::vector<std::string> InputFiles(GameFiles& files) {

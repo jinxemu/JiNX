@@ -14,8 +14,7 @@ Item {
     // Read again when the screen comes back (the Turnip screen may have changed its file)
     property int revision: 0
     readonly property var gpu: {
-        revision
-        GpuDevices.revision
+        Theme.depend(revision, GpuDevices.revision)
         return GpuDevices.state(titleId)
     }
 

@@ -8,6 +8,8 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#include <fstream>
+#include <iterator>
 
 #include "common/assert.h"
 #include "common/hex_util.h"
@@ -19,6 +21,7 @@
 
 #include "core/core.h"
 #include "core/file_sys/common_funcs.h"
+#include "core/file_sys/companion_modules.h"
 #include "core/file_sys/content_archive.h"
 #include "core/file_sys/control_metadata.h"
 #include "core/file_sys/ips_layer.h"
@@ -280,14 +283,23 @@ VirtualDir PatchManager::PatchExeFS(VirtualDir exefs) const {
               [](const VirtualDir& l, const VirtualDir& r) { return l->GetName() < r->GetName(); });
 
     std::vector<VirtualDir> layers;
-    layers.reserve(patch_dirs.size() + 1);
+    layers.reserve(patch_dirs.size() + 2);
+    std::string user_mod_with_slot;
     for (const auto& subdir : patch_dirs) {
         if (std::find(disabled.begin(), disabled.end(), subdir->GetName()) != disabled.end())
             continue;
 
         auto exefs_dir = FindSubdirectoryCaseless(subdir, "exefs");
-        if (exefs_dir != nullptr)
+        if (exefs_dir != nullptr) {
+            if (user_mod_with_slot.empty() &&
+                exefs_dir->GetFile(CompanionModules::SlotName) != nullptr) {
+                user_mod_with_slot = subdir->GetName();
+            }
             layers.push_back(std::move(exefs_dir));
+        }
+    }
+    if (auto module = CompanionModuleLayer(exefs, layers, user_mod_with_slot, disabled)) {
+        layers.push_back(std::move(module));
     }
     layers.push_back(exefs);
 
@@ -307,6 +319,56 @@ VirtualDir PatchManager::PatchExeFS(VirtualDir exefs) const {
     }
 
     return exefs;
+}
+
+// The built-in companion module of this game, as one more ExeFS layer below the mods (nullptr:
+// none). `layers` are the enabled mods' ExeFS folders, `exefs` the game's own (update applied).
+VirtualDir PatchManager::CompanionModuleLayer(const VirtualDir& exefs,
+                                              const std::vector<VirtualDir>& layers,
+                                              const std::string& user_mod_with_slot,
+                                              const std::vector<std::string>& disabled) const {
+    namespace CM = CompanionModules;
+    CM::Inputs in;
+    in.entry = CM::Find(CM::InstalledIndex(), title_id);
+    if (in.entry == nullptr) {
+        LOG_INFO(Loader, "    ExeFS: companion module: {}", CM::Choose(in).reason);
+        return nullptr;
+    }
+    in.disabled = std::find(disabled.begin(), disabled.end(), CM::AddonName) != disabled.end();
+    // The main that runs: the first layer that has one, as the layered ExeFS will pick it
+    VirtualFile main;
+    for (const auto& layer : layers) {
+        if ((main = layer->GetFile("main")) != nullptr) {
+            break;
+        }
+    }
+    if (main == nullptr) {
+        main = exefs->GetFile("main");
+    }
+    Loader::NSOHeader header{};
+    if (main != nullptr && main->ReadObject(&header) == sizeof(header) &&
+        header.magic == Common::MakeMagic('N', 'S', 'O', '0')) {
+        const auto hex = Common::HexToString(header.build_id, true);
+        in.main_build_id = hex.substr(0, hex.find_last_not_of('0') + 1);
+    }
+    in.game_has_slot = exefs->GetFile(CM::SlotName) != nullptr;
+    in.user_mod_with_slot = user_mod_with_slot;
+
+    std::vector<u8> data;
+    const auto path = CM::DefaultDir() / fmt::format("{:016X}", title_id) / CM::SlotName;
+    if (std::ifstream file{path, std::ios::binary}) {
+        data.assign(std::istreambuf_iterator<char>(file), std::istreambuf_iterator<char>());
+    }
+    in.module_readable = data.size() >= sizeof(Loader::NSOHeader);
+
+    const auto decision = CM::Choose(in);
+    LOG_INFO(Loader, "    ExeFS: companion module: {}", decision.reason);
+    if (decision.choice != CM::Choice::Load) {
+        return nullptr;
+    }
+    auto file = std::make_shared<VectorVfsFile>(std::move(data), CM::SlotName);
+    return std::make_shared<VectorVfsDirectory>(std::vector<VirtualFile>{std::move(file)},
+                                                std::vector<VirtualDir>{}, "exefs");
 }
 
 std::vector<VirtualFile> PatchManager::CollectPatches(const std::vector<VirtualDir>& patch_dirs, const std::string& build_id) const {
@@ -830,6 +892,18 @@ std::vector<Patch> PatchManager::GetPatches(VirtualFile update_raw) const {
                            .source = PatchSource::Unknown,
                            .location = mod->GetFullPath()});
         }
+    }
+
+    // The built-in companion module (listed for its title; PatchExeFS checks the build)
+    if (const auto* module = CompanionModules::Find(CompanionModules::InstalledIndex(), title_id)) {
+        const std::string name = CompanionModules::AddonName;
+        out.push_back({.enabled = std::find(disabled.begin(), disabled.end(), name) == disabled.end(),
+                       .name = name,
+                       .version = fmt::format("{} (game {})", module->version, module->game_version),
+                       .type = PatchType::Mod,
+                       .program_id = title_id,
+                       .title_id = title_id,
+                       .source = PatchSource::BuiltIn});
     }
 
     // SDMC mod directory (RomFS LayeredFS)

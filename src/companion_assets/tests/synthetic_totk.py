@@ -2,11 +2,11 @@
 # SPDX-FileCopyrightText: Copyright 2026 JiNX Project
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Writes a made-up RomFS in the layout of Tears of the Kingdom's files that the asset builder
-reads (wayfarer_assets/totk), so the C++ builder can be compared with the Python one on the same
+reads (jinx_companion_assets/totk), so the C++ builder can be compared with the Python one on the same
 input. Nothing here comes from the game: every picture is a generated pattern, every name, table
 and dictionary invented.
 
-  python3 synthetic_totk.py --wayfarer <companion repo>/tools/assets --out <dir> [--icons N]
+  python3 synthetic_totk.py --companion <companion repo>/tools/assets --out <dir> [--icons N]
 
 What is in it:
 - Pack/ZsDic.pack.zs with three made-up dictionaries (one trained by libzstd from made-up samples,
@@ -29,7 +29,7 @@ What is in it:
   names to strip, non-ASCII names, floats where ints are expected, ...).
 - The theme's inputs when tests/synthetic_theme_totk.py is there.
 
-Needs numpy and libzstd (wayfarer_assets.zstd).
+Needs numpy and libzstd (jinx_companion_assets.zstd).
 """
 import argparse
 import ctypes
@@ -174,7 +174,7 @@ class Writer:
 
     def zs(self, rel, data):
         """<rel>.zs compressed with the dictionary the game's loader picks for that name."""
-        from wayfarer_assets.zstd import ZsDic
+        from jinx_companion_assets.zstd import ZsDic
         name = rel + ".zs"
         self.synth.write(self.path(name), self.zstd.compress(data, 3, self.dicts[ZsDic.dict_for(name)]))
 
@@ -197,7 +197,7 @@ class Writer:
 
 def train_dictionary(samples):
     """A trained zstd dictionary (ZDICT_trainFromBuffer of the system libzstd), or None."""
-    from wayfarer_assets import zstd
+    from jinx_companion_assets import zstd
     lib = zstd._load()
     try:
         fn = lib.ZDICT_trainFromBuffer
@@ -260,13 +260,13 @@ def picture(c, r, lod, letters_on, cell_regions, layer, pools, block=None, extra
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--wayfarer", required=True, help="the companion repo's tools/assets")
+    ap.add_argument("--companion", required=True, help="the companion repo's tools/assets")
     ap.add_argument("--out", required=True)
     ap.add_argument("--icons", type=int, default=300, help="item icons to write (default 300)")
     a = ap.parse_args()
-    sys.path.insert(0, a.wayfarer)
+    sys.path.insert(0, a.companion)
     sys.path.insert(0, HERE)
-    from wayfarer_assets import astc, formats, msbt, zstd
+    from jinx_companion_assets import astc, formats, msbt, zstd
     from tests import synth
     from make_synthetic_romfs import swizzle as np_swizzle
 

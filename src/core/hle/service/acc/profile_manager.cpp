@@ -55,7 +55,7 @@ ProfileManager::ProfileManager() {
 
     // Create an user if none are present
     if (user_count == 0) {
-        CreateNewUser(UUID::MakeRandom(), "Eden");
+        CreateNewUser(UUID::MakeRandom(), "JiNX");
         WriteUserSaveFile();
     }
 
@@ -465,7 +465,7 @@ void ProfileManager::WriteUserSaveFile() {
     }
 
     // JiNX: written next to the real file, synced, then renamed over it, so a crash or a power
-    // loss leaves the old or the new list, never an empty one (that made a new "Eden" user and
+    // loss leaves the old or the new list, never an empty one (that made a new "JiNX" user and
     // cut every profile off from its saves)
     auto temp_path = save_path;
     temp_path += ".tmp";

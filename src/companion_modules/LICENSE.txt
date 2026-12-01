@@ -1,0 +1,14 @@
+Companion game modules (src/companion_modules)
+
+The files in this folder are JiNX's own and are licensed GPL-2.0-or-later (see the SPDX header of
+each file; the license text is LICENSES/GPL-2.0-or-later.txt at the top of the repository).
+
+The modules are built with exlaunch (https://github.com/shadowninja108/exlaunch, GPL-2.0,
+copyright its authors; its source/rtld part is under an ISC-style license). exlaunch is not kept
+here: build.sh clones it at the commit in exlaunch/pin and applies
+exlaunch/0001-minimal-init-and-subsdk-slot.patch, a change to exlaunch under exlaunch's license.
+The build uses the devkitA64 toolchain in a pinned container (GCC and binutils: GPL-3.0 with the
+GCC runtime exception; libnx: ISC; newlib: BSD and similar).
+
+Each built module (<title id>/subsdk1) is a separate program: the game loads and runs it, not
+JiNX. It is shipped next to JiNX (GPL-3.0-or-later) as an aggregate, together with this source.

@@ -397,7 +397,7 @@ def otf(family, pid=3, odd=False):
 
 def write(w, formats, pools):
     import importlib
-    fonts_mod = importlib.import_module("wayfarer_assets.fonts")
+    fonts_mod = importlib.import_module("jinx_companion_assets.fonts")
     broken = os.environ.get("SYNTHETIC_THEME_BROKEN") == "1"
     L, A, T = layouts(), animations(), texture_list(pools)
     fonts = {"scft/ninP_RodinNTLG-M_DH_003_subset.bfotf": fonts_mod.obfuscate(otf("Made-up Rodin M"), 0x5EED1234),

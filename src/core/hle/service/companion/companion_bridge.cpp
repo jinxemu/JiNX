@@ -260,6 +260,15 @@ PushStatus Bridge::PushMessage(std::string_view message) {
     return PushStatus::Ok;
 }
 
+bool Bridge::SendToModule(std::string message) {
+    std::scoped_lock lk{mutex};
+    if (!has_module || message.size() > MaxCommandSize) {
+        return false;
+    }
+    commands.push_front(std::move(message));
+    return true;
+}
+
 std::optional<std::string> Bridge::PopCommand(std::size_t max_size, std::size_t& needed) {
     std::scoped_lock lk{mutex};
     needed = 0;
@@ -293,6 +302,11 @@ void Bridge::HandleLine(Client& client, std::string_view line) {
         return;
     }
     if (type == "pong") {
+        return;
+    }
+    if (type == "points.table") {
+        // Only JiNX sends the module its points table (SendToModule)
+        QueueLocked(client, Line(Error("reserved", "points.table is sent by JiNX only")));
         return;
     }
     if (type == "assets.build") {

@@ -162,7 +162,7 @@ bool TakeOverOldMarker(const fs::path& marker) {
 }
 
 // The first Steam account takes over the saves of the profile that was there before Steam
-// profiles (a single "Eden" profile from first-run setup or an older JiNX). They are copied, so
+// profiles (a single "JiNX" or, in older installs, "Eden" profile from first-run setup). They are copied, so
 // the old profile keeps its own and nothing is lost if the account was the wrong one.
 void AdoptPreviousSaves(const ProfileManager& manager, const Common::UUID& uuid) {
     std::error_code ec;

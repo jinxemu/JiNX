@@ -142,7 +142,11 @@ TEST_CASE("ContentFinder: game folders at home and on drives", "[content_finder]
     Touch(t.usb / "roms/Switch/game-e.nsp");
     Touch(t.usb / "backup/NSP/game-f.nsz");
     Touch(t.usb / "a/b/switch/game-g.xci");    // depth 3: found
-    Touch(t.usb / "a/b/c/switch/game-h.xci");  // depth 4: too deep
+    Touch(t.usb / "a/b/c/switch/game-h.xci");  // depth 4: found
+    Touch(t.usb / "1/2/3/4/5/6/switch/game-l.xci"); // depth 7: too deep
+    // Any folder name: an update kept in "unused updates" on the card
+    Touch(t.sd / "unused updates/game-update.nsp");
+    Touch(t.usb / "docs/notes/readme.txt"); // a folder without Switch files
     Touch(t.usb / ".hidden/switch/game-i.nsp"); // hidden: skipped
     Touch(t.usb / "System Volume Information/switch/game-j.nsp");
     Touch(t.usb / "docs/switch/readme.txt"); // a switch folder without games
@@ -159,6 +163,8 @@ TEST_CASE("ContentFinder: game folders at home and on drives", "[content_finder]
         (t.usb / "roms/Switch").generic_string(),
         (t.usb / "backup/NSP").generic_string(),
         (t.usb / "a/b/switch").generic_string(),
+        (t.usb / "a/b/c/switch").generic_string(),
+        (t.sd / "unused updates").generic_string(),
     };
     CHECK(paths == want);
     for (const auto& f : found) {
@@ -175,7 +181,7 @@ TEST_CASE("ContentFinder: game folders at home and on drives", "[content_finder]
     // The card is out: its folders are gone, nothing else changes
     t.env.mountinfo = MountLine(2, t.usb, "exfat", "/dev/sda1");
     const auto without = Paths(FindGameFolders(t.env, t.Drives()));
-    CHECK(without.size() == want.size() - 1);
+    CHECK(without.size() == want.size() - 2);
     CHECK_FALSE(without.contains((t.sd / "Emulation/roms/switch").generic_string()));
 }
 

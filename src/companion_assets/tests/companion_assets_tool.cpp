@@ -9,6 +9,7 @@
 //   companion_assets_tool compare <python out> <c++ out>   (JSON bytes, PNG pixels)
 //   companion_assets_tool astc <blocks file>                (astc_blocks.py: blocks + Python pixels)
 //   companion_assets_tool mk8dx [--keep] | --romfs <dir> --expect <file>   (made-up mk8dx/1 RomFS: build + verify)
+//   companion_assets_tool module-points <romfs dir>       (the BotW module's points rows, botw_module_points_check.py)
 
 #include <chrono>
 #include <cstdio>
@@ -24,6 +25,7 @@
 
 #include "companion_assets/astc.h"
 #include "companion_assets/botw/botw.h"
+#include "companion_assets/botw/module_points.h"
 #include "companion_assets/cli.h"
 #include "companion_assets/compact.h"
 #include "companion_assets/image.h"
@@ -208,6 +210,16 @@ int main(int argc, char** argv) {
                     static_cast<unsigned long long>(n), before / 1e6, after / 1e6,
                     100.0 * after / std::max<u64>(1, before), python / 1e6, s,
                     s / std::max(1e-9, before / 1e6));
+        return 0;
+    }
+    if (cmd == "module-points" && argc == 3) {
+        DirectorySource source{argv[2]};
+        try {
+            std::printf("%s\n", Botw::EncodeModulePoints(Botw::BuildModulePoints(source)).c_str());
+        } catch (const FormatError& e) {
+            std::printf("error: %s\n", e.what());
+            return 1;
+        }
         return 0;
     }
     if (cmd == "compare" && argc == 4) {

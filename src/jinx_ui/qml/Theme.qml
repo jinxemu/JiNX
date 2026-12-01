@@ -40,4 +40,11 @@ QtObject {
 
     // Animation
     readonly property int animationMs: 120
+
+    // Makes a binding depend on the values it is given. A bare read such as `Addons.revision` on
+    // its own line is dropped by the QML compiler (qmlcachegen) as unused, and the binding then
+    // never runs again when that value changes; a call with the values as arguments is kept.
+    function depend(a, b, c) {
+        return true
+    }
 }

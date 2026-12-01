@@ -16,8 +16,7 @@ Column {
     property string userUuid: ""
     property int chooseId: 0
     readonly property var save: {
-        Saves.revision
-        Profiles.revision
+        Theme.depend(Saves.revision, Profiles.revision)
         return titleId.length > 0 ? Saves.gameState(titleId, userUuid) : ({})
     }
 

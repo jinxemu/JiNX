@@ -35,6 +35,12 @@ small screens, and it brings your games into Steam itself.
 
 JiNX needs your own keys, firmware and games. None are included or provided.
 
+## No Nintendo content
+
+This repository never contains Nintendo's copyrighted material: no games or game files (code,
+art, models, audio, text or fonts taken from a game), no keys, no firmware and no console files.
+Pull requests that add any of it are closed. Every release is checked for it before it is published.
+
 ## Build
 
 The AppImage is built in Docker (an arm64 host or VM):

@@ -20,6 +20,7 @@ add_executable(tests
     common/unique_function.cpp
     content_finder/content_finder.cpp
     core/companion_bridge.cpp
+    core/companion_modules.cpp
     core/core_timing.cpp
     core/internal_network/network.cpp
     core/ldn_lan_direct.cpp
@@ -29,6 +30,8 @@ add_executable(tests
     steam_shortcuts/steam_shortcuts_art.cpp
     video_core/memory_tracker.cpp
     input_common/calibration_configuration_job.cpp
+    jinx_ui/companion_offer.cpp
+    ${PROJECT_SOURCE_DIR}/src/jinx_ui/companion_offer_logic.cpp
 )
 
 create_target_directory_groups(tests)

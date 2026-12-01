@@ -833,13 +833,15 @@ def bffnt(formats, bcn, bffnt_mod):
 
 def write_fonts(root, formats, write, broken=False):
     import importlib
-    bcn = importlib.import_module("wayfarer_assets.bcn")
-    bffnt_mod = importlib.import_module("wayfarer_assets.bffnt")
-    fonts = importlib.import_module("wayfarer_assets.fonts")
+    bcn = importlib.import_module("jinx_companion_assets.bcn")
+    bffnt_mod = importlib.import_module("jinx_companion_assets.bffnt")
+    fonts = importlib.import_module("jinx_companion_assets.fonts")
     arc = formats.sarc_build({"Other_00.bffnt" if broken else "Normal_00.bffnt": bffnt(formats, bcn, bffnt_mod)})
     write(root + "/Font/Font_US.sbfarc", formats.yaz0_compress_stored(arc))
     rng = np.random.default_rng(7)
-    otf = b"OTTO" + rng.integers(0, 256, 1001, dtype=np.uint8).tobytes()  # not a real font
+    payload = rng.integers(0, 256, 977, dtype=np.uint8).tobytes()  # made-up table data
+    otf = (b"OTTO" + struct.pack(">HHHH", 1, 16, 0, 0) +  # a font with one table holding it
+           struct.pack(">4sIII", b"CFF ", 0, 28, len(payload)) + payload)
     glyphs = fonts.obfuscate(otf, 0x5EED1234)
     if broken:
         glyphs = glyphs[:8] + bytes(b ^ 0x55 for b in glyphs[8:])
